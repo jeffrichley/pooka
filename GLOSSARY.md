@@ -4,18 +4,70 @@ Pooka is a small team of AI agents you own. It does recurring work while you're 
 
 ## Language
 
+### Who owns what
+
+**Workspace**:
+Everything one owner runs in Pooka: their **Person**, **Teams**, **Tool pack** access and spend.
+_Avoid_: Account, tenant, org
+
+**Person**:
+The human a **Workspace** belongs to, who talks to **Leads** and answers **Decisions**.
+_Avoid_: User, owner, operator
+
+### Teams
+
 **Team**:
 A small group of **Agents** you own, set up to do one kind of recurring work.
 _Avoid_: Factory, swarm, crew
 
+**Lead**:
+The one **Agent** in each **Team** that the **Person** talks to; it shapes the **Team**, routes every piece of work and raises **Decisions**, but never does the work itself.
+_Avoid_: Manager, orchestrator, boss
+
 **Agent**:
-One member of a **Team**, with its own focus, instructions and tools.
+One member of a **Team**, with its own focus, instructions and **Tool packs**, working exactly one **Queue**.
 _Avoid_: Bot, worker, assistant
+
+**Schedule**:
+When an **Agent** wakes.
+_Avoid_: Cron, timer
+
+**Run**:
+One wake of one **Agent**, from start to finish, with its transcript and cost.
+_Avoid_: Job, session, execution
 
 **Template**:
 A ready-made **Team** for one job, which you mount and then adjust.
 _Avoid_: Empty factory, blueprint, preset
 
+### Lists
+
+**List**:
+An ordered set of **Items** a **Team** keeps; either a **Queue** or a **Record**, stored by Pooka or backed by an outside system.
+_Avoid_: Board, backlog, table
+
+**Queue**:
+A **List** of work to be done, each **Item** with a status; one **Agent** works it.
+_Avoid_: Task list, todo, inbox
+
+**Record**:
+A **List** of information a **Team** keeps and reads, such as research, house style or preferences; its **Items** have no status.
+_Avoid_: Knowledge base, notes, database
+
+**Item**:
+One entry on a **List**; on a **Queue**, a piece of work, which may link to the **Item** it came from.
+_Avoid_: Task, ticket, card
+
+### Abilities and limits
+
+**Tool pack**:
+A bundle of tools that can be granted to **Agents**; the only place code about a domain lives.
+_Avoid_: Plugin, integration, skill
+
+**Hard line**:
+The actions no **Team** takes without a **Decision**: spending money, publishing anything public, messaging anyone outside.
+_Avoid_: Guardrail, policy
+
 **Decision**:
-A question a **Team** brings to you because it should not be settled without you.
+A question a **Team** brings to its **Person** because it should not be settled without them: a choice among options, or a fact only the **Person** has.
 _Avoid_: Approval, escalation, ask
