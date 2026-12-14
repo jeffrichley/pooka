@@ -81,8 +81,8 @@ A credential the **Person** gives a **Workspace** for its **Tool packs**; it can
 _Avoid_: Password, key, token
 
 **Hard line**:
-The actions no **Team** takes without a **Decision**: spending money, publishing anything public, messaging anyone outside.
-_Avoid_: Guardrail, policy
+The tools a **Team** may not call without a **Decision**; each **Tool pack** says which of its tools are on it, and the **Person** can move any tool on or off it for a **Team**.
+_Avoid_: Guardrail, policy, approval list
 
 **Decision**:
 A question a **Team** brings to its **Person** because it should not be settled without them: a choice among options, or a fact only the **Person** has.
