@@ -21,7 +21,7 @@ A small group of **Agents** you own, set up to do one kind of recurring work.
 _Avoid_: Factory, swarm, crew
 
 **Lead**:
-The one **Agent** in each **Team** that the **Person** talks to; it shapes the **Team**, routes every piece of work and raises **Decisions**, but never does the work itself.
+The **Agent** in each **Team** that shapes it, routes every piece of work and raises **Decisions**, but never does the work itself; the **Person**'s main contact, told of anything the **Person** says to another **Agent**.
 _Avoid_: Manager, orchestrator, boss
 
 **Agent**:
@@ -29,11 +29,19 @@ One member of a **Team**, with its own focus, instructions and **Tool packs**, w
 _Avoid_: Bot, worker, assistant
 
 **Schedule**:
-When an **Agent** wakes.
+When an **Agent** wakes or a **Chore** runs, on a clock, recurring or once.
 _Avoid_: Cron, timer
 
+**Check**:
+A test run without a model before an **Agent** is woken: it turns anything new it finds into **Items** on a **Queue**, and when it finds nothing, nothing wakes.
+_Avoid_: Poll, probe, heartbeat
+
+**Chore**:
+Work a **Schedule** runs without a model, a tool call or a script, done as one **Agent** with that **Agent**'s tools and limits.
+_Avoid_: Job, cron job, command
+
 **Run**:
-One wake of one **Agent**, from start to finish, with its transcript and cost.
+One wake of one **Agent**, or one **Chore**, from start to finish, with its transcript and cost.
 _Avoid_: Job, session, execution
 
 **Change**:
