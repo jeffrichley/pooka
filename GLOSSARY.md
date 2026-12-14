@@ -36,6 +36,10 @@ _Avoid_: Cron, timer
 One wake of one **Agent**, from start to finish, with its transcript and cost.
 _Avoid_: Job, session, execution
 
+**Change**:
+A set of edits to a **Team**'s shape (its **Agents**, their instructions, **Tool packs** and **Schedules**, its **Lists**), applied as one; the **Lead** proposes it as a **Decision**, or the **Person** makes it directly.
+_Avoid_: Revision, patch, edit
+
 **Template**:
 A ready-made **Team** for one job, which you mount and then adjust.
 _Avoid_: Empty factory, blueprint, preset
@@ -63,6 +67,10 @@ _Avoid_: Task, ticket, card
 **Tool pack**:
 A bundle of tools that can be granted to **Agents**; the only place code about a domain lives.
 _Avoid_: Plugin, integration, skill
+
+**Secret**:
+A credential the **Person** gives a **Workspace** for its **Tool packs**; it can be replaced or deleted but never shown again, and never appears in a conversation, a **Decision** or a transcript.
+_Avoid_: Password, key, token
 
 **Hard line**:
 The actions no **Team** takes without a **Decision**: spending money, publishing anything public, messaging anyone outside.
