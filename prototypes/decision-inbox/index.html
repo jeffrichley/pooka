@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE, throwaway. Wayfinder ticket "Decision inbox" (jeffrichley/pooka#10).
+  Three variants of the v0 Decision inbox on a phone, switchable via ?variant=A|B|C
+  and the floating bar (or the arrow keys). Fake data, in-memory state, no backend.
+  Open the file in a browser: `open prototypes/decision-inbox/index.html`.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE: Decision inbox</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 -apple-system, system-ui, sans-serif; background: #e9e6df; color: #1d1d1b; display: flex; gap: 32px; justify-content: center; padding: 24px 24px 90px; }
+  .phone { width: 390px; height: 800px; background: #fbfaf7; border-radius: 36px; border: 10px solid #1d1d1b; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+  .status { height: 34px; flex: none; display: flex; justify-content: space-between; padding: 8px 22px 0; font-size: 13px; font-weight: 600; }
+  .screen { flex: 1; overflow-y: auto; position: relative; }
+  .side { width: 380px; font-size: 13px; }
+  .side h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: #6b675e; }
+  .side pre { background: #fff; padding: 10px; border-radius: 8px; max-height: 300px; overflow: auto; font-size: 11px; white-space: pre-wrap; }
+  .push { margin: 0 0 14px; background: rgba(255,255,255,.85); border-radius: 14px; padding: 10px 12px; box-shadow: 0 2px 10px rgba(0,0,0,.08); }
+  .push b { display: block; font-size: 12px; color: #6b675e; }
+  .note { color: #6b675e; font-size: 12px; }
+  .q { font-weight: 600; font-size: 17px; line-height: 1.3; }
+  .pill { display: inline-block; font-size: 11px; padding: 2px 7px; border-radius: 999px; background: #ecebe6; color: #4a473f; margin-right: 4px; }
+  .pill.hard { background: #fde3d9; color: #9a3412; }
+  .pill.timed { background: #fef3c7; color: #854d0e; }
+  .pill.change { background: #e0e7ff; color: #3730a3; }
+  .pill.fact { background: #dcfce7; color: #166534; }
+  .pill.dead { background: #fee2e2; color: #991b1b; }
+  button { font: inherit; cursor: pointer; }
+  .opt { display: block; width: 100%; text-align: left; border: 1px solid #d6d3ca; background: #fff; border-radius: 12px; padding: 10px 12px; margin: 6px 0; }
+  .opt:hover { border-color: #1d1d1b; }
+  .opt .eff { display: block; color: #6b675e; font-size: 12px; margin-top: 2px; }
+  .opt.primary { background: #1d1d1b; color: #fff; border-color: #1d1d1b; }
+  .opt.primary .eff { color: #c9c6bd; }
+  input.line { width: 100%; font: inherit; padding: 10px 12px; border-radius: 12px; border: 1px solid #d6d3ca; }
+  details { margin: 8px 0; } summary { cursor: pointer; color: #4a473f; font-size: 13px; }
+  .ev { font-size: 13px; background: #f3f1ec; border-radius: 8px; padding: 8px 10px; margin-top: 6px; }
+  .ev div { margin: 3px 0; }
+  .ev a { color: #1d4ed8; }
+  .answered { opacity: .55; }
+  .priv { border: 1px dashed #a8a29e; border-radius: 12px; padding: 12px; color: #6b675e; font-size: 13px; }
+  /* Switcher: deliberately not part of the design */
+  #switcher { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: #111; color: #fff; border-radius: 999px; padding: 6px 8px; display: flex; gap: 8px; align-items: center; box-shadow: 0 6px 24px rgba(0,0,0,.35); font: 13px ui-monospace, monospace; z-index: 99; }
+  #switcher button { background: #333; color: #fff; border: 0; border-radius: 999px; width: 30px; height: 30px; }
+  /* Variant A */
+  .a-head { padding: 6px 18px 10px; display: flex; justify-content: space-between; align-items: baseline; }
+  .a-head h1 { font-size: 26px; margin: 0; }
+  .a-sec { padding: 8px 18px 2px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: #6b675e; }
+  .a-row { padding: 12px 18px; border-bottom: 1px solid #ecebe6; cursor: pointer; }
+  .a-row:hover { background: #f3f1ec; }
+  .a-row .meta { font-size: 12px; color: #6b675e; margin-bottom: 2px; }
+  .sheet { position: absolute; inset: 0; background: #fbfaf7; padding: 10px 18px 30px; overflow-y: auto; }
+  .back { border: 0; background: none; color: #1d4ed8; padding: 6px 0; }
+  /* Variant B */
+  .b-top { padding: 4px 18px; display: flex; justify-content: space-between; font-size: 13px; color: #6b675e; }
+  .b-card { margin: 8px 14px; background: #fff; border-radius: 22px; padding: 18px; box-shadow: 0 4px 18px rgba(0,0,0,.07); min-height: 600px; display: flex; flex-direction: column; }
+  .b-card .q { font-size: 21px; margin: 10px 0 6px; }
+  .b-card .grow { flex: 1; }
+  .b-later { border: 0; background: none; color: #6b675e; padding: 10px; width: 100%; }
+  .b-done { text-align: center; padding: 120px 30px; color: #6b675e; }
+  /* Variant C */
+  .c-tabs { display: flex; gap: 6px; padding: 4px 12px 8px; overflow-x: auto; border-bottom: 1px solid #ecebe6; }
+  .c-tab { border: 1px solid #d6d3ca; background: #fff; border-radius: 999px; padding: 5px 11px; white-space: nowrap; font-size: 13px; }
+  .c-tab.on { background: #1d1d1b; color: #fff; border-color: #1d1d1b; }
+  .c-tab .n { background: #dc2626; color: #fff; border-radius: 999px; padding: 0 6px; margin-left: 4px; font-size: 11px; }
+  .c-thread { padding: 10px 12px 90px; }
+  .msg { max-width: 85%; margin: 8px 0; padding: 9px 12px; border-radius: 16px; background: #fff; border: 1px solid #ecebe6; }
+  .msg.me { margin-left: auto; background: #1d1d1b; color: #fff; border-color: #1d1d1b; }
+  .msg .who { font-size: 11px; color: #6b675e; margin-bottom: 2px; }
+  .msg.dec { max-width: 95%; border: 2px solid #1d1d1b; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .chip { border: 1px solid #1d1d1b; background: #fff; border-radius: 999px; padding: 5px 11px; font-size: 13px; }
+  .c-compose { position: absolute; bottom: 0; left: 0; right: 0; background: #fbfaf7; border-top: 1px solid #ecebe6; padding: 8px 12px; }
+  .c-compose .cap { font-size: 11px; color: #6b675e; text-align: right; }
+  .c-compose .cap.over { color: #dc2626; }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="status"><span>9:41</span><span>Pooka</span></div>
+  <div class="screen" id="screen"></div>
+</div>
+<div class="side">
+  <h3>Push notifications (what the lock screen shows)</h3>
+  <div id="pushes"></div>
+  <h3 style="margin-top:18px">Open questions this variant raises</h3>
+  <div id="qs" class="note"></div>
+  <h3 style="margin-top:18px">State (answers sent back to the Leads)</h3>
+  <pre id="state"></pre>
+</div>
+<div id="switcher">
+  <button id="prev">&larr;</button><span id="label"></span><button id="next">&rarr;</button>
+</div>
+
+<script>
+// ---------- fake data ----------
+const DECISIONS = [
+  { id: 'd1', team: 'Etsy', from: 'Lead', kind: 'hard', hard: 'publish', ago: '20m',
+    q: 'Publish 3 new listings to the shop?',
+    why: 'The Listing Agent drafted them from last week\'s best sellers; the Pricing Agent checked prices against 12 similar shops.',
+    evidence: ['Draft: "Moon phases mug", $18', 'Draft: "Fern print tote", $24', 'Draft: "Cat calendar 2027", $16', 'Pricing notes (Record: Pricing)'],
+    options: [ { label: 'Publish all 3', eff: 'Listings go live on Etsy now.', primary: true },
+               { label: 'Publish 2, hold the mug', eff: 'Mug goes back to the Listing Agent with your note.' },
+               { label: 'Not yet', eff: 'Nothing goes live; drafts stay put.' } ] },
+  { id: 'd2', team: 'Code', from: 'Lead', kind: 'change', ago: '1h',
+    q: 'Add a Docs Agent to the Code Team?',
+    why: 'Six merged PRs this week changed behaviour with no doc update. A Docs Agent would work a new Docs Queue, woken when a PR merges.',
+    evidence: ['Change: + Agent "Docs" (instructions, 1 page)', 'Change: + Queue "Docs"', 'Change: + wake on Item finished (Review Queue)', 'Grants: GitHub pack (read, write)'],
+    options: [ { label: 'Apply the Change', eff: 'Docs Agent joins now; logged in the changelog.', primary: true },
+               { label: 'Reject', eff: 'Nothing changes; logged as rejected.' } ],
+    line: 'Or tell the Lead what to change first' },
+  { id: 'd3', team: 'Books', from: 'Lead', kind: 'fact', ago: '3h',
+    q: 'What pen name should the puzzle book line use?',
+    why: 'The first puzzle book is ready for its KDP upload pack. The cover and the KDP form both need an author name.',
+    evidence: ['Cover draft (Record: Covers)', 'Names used so far: none'],
+    line: 'Type the pen name' },
+  { id: 'd4', team: 'Code', from: 'Lead', kind: 'timed', timed: 'in 5h 40m', ago: '20m',
+    q: 'Close 14 issues with no activity in 90 days?',
+    why: 'They are labelled stale and nobody has commented. Closing is reversible (they can be reopened).',
+    evidence: ['List of the 14 issues', 'Oldest: 211 days'],
+    options: [ { label: 'Close them now', eff: 'Closed with a note saying why.', primary: true },
+               { label: 'Leave them open', eff: 'Nothing happens; the Lead won\'t ask again for 90 days.' } ],
+    fallback: 'If you don\'t answer, the Lead closes them in 5h 40m.' },
+  { id: 'd5', team: 'Code', from: 'Lead', kind: 'dead', ago: '6h',
+    q: 'The Review Agent failed 3 times on "Add retry to fetch". What now?',
+    why: 'Each Run ended with the sandbox out of memory. The wake is dead (3 tries), so it comes to you.',
+    evidence: ['Run 1 transcript', 'Run 2 transcript', 'Run 3 transcript', 'Item: PR "Add retry to fetch"'],
+    options: [ { label: 'Try once more', eff: 'One more Run, same setup.' },
+               { label: 'Drop the Item', eff: 'Item marked dropped; PR left as is.' },
+               { label: 'I\'ll look at it', eff: 'Item stays blocked until you unblock it.', primary: true } ] },
+  { id: 'd6', team: 'Books', from: 'Lead', kind: 'hard', hard: 'spend', ago: '1d',
+    q: 'Buy a block of 10 ISBNs for $295?',
+    why: 'KDP\'s free ISBN names Amazon as publisher; you asked for your own imprint. 10 covers the next year\'s plan.',
+    evidence: ['Price: Bowker, 10 for $295', 'Plan: 7 books in the next 12 months (Record: Plan)'],
+    options: [ { label: 'Buy them', eff: 'The Lead prepares the purchase; you finish checkout (card never given to Pooka).', primary: true },
+               { label: 'Use the free KDP ISBN', eff: 'Amazon is listed as publisher.' } ] },
+  { id: 'd7', team: 'Assistant', from: 'Lead', kind: 'private', ago: '2h',
+    q: '(private)', private: true },
+];
+const KIND = { hard: ['hard', 'Hard line'], change: ['change', 'Change'], fact: ['fact', 'Needs a fact'], timed: ['timed', 'Acts if silent'], dead: ['dead', 'Stuck'] };
+
+// ---------- state ----------
+const state = { answers: {}, later: [] };
+function answer(id, value) {
+  state.answers[id] = { value, at: new Date().toLocaleTimeString() };
+  render();
+}
+function open_() { return DECISIONS.filter(d => !state.answers[d.id]); }
+function pills(d) {
+  let s = `<span class="pill">${d.team}</span>`;
+  if (KIND[d.kind]) s += `<span class="pill ${KIND[d.kind][0]}">${KIND[d.kind][1]}${d.hard ? ': ' + d.hard : ''}${d.timed ? ' ' + d.timed : ''}</span>`;
+  return s;
+}
+function evidence(d, openIt) {
+  return `<details ${openIt ? 'open' : ''}><summary>Why, and the evidence</summary><div class="ev"><div>${d.why}</div>${d.evidence.map(e => `<div>&middot; <a href="#" onclick="return false">${e}</a></div>`).join('')}</div></details>`;
+}
+function answerControls(d, opts = {}) {
+  let s = '';
+  if (d.fallback) s += `<div class="note" style="margin:6px 0">${d.fallback}</div>`;
+  (d.options || []).forEach((o, i) => {
+    s += `<button class="opt ${o.primary ? 'primary' : ''}" onclick="answer('${d.id}', ${JSON.stringify(o.label).replace(/"/g, '&quot;')})">${o.label}<span class="eff">${o.eff}</span></button>`;
+  });
+  if (d.line) s += `<input class="line" placeholder="${d.line}" maxlength="280" onkeydown="if(event.key==='Enter'&&this.value)answer('${d.id}', this.value)">`;
+  return s;
+}
+function privateBox() {
+  return `<div class="priv">1 private Decision from the Assistant Team. Private Decisions never show on a networked screen: answer at the terminal on the host.</div>`;
+}
+
+// ---------- Variant A: inbox list + detail sheet ----------
+let aOpen = null;
+function VariantA() {
+  const groups = [
+    ['Acts if you stay silent', open_().filter(d => d.kind === 'timed')],
+    ['Needs you', open_().filter(d => d.kind !== 'timed' && !d.private)],
+  ];
+  let s = `<div class="a-head"><h1>Decisions</h1><span class="note">${open_().length} open</span></div>`;
+  for (const [name, list] of groups) {
+    if (!list.length) continue;
+    s += `<div class="a-sec">${name}</div>`;
+    s += list.map(d => `<div class="a-row" onclick="aOpen='${d.id}';render()"><div class="meta">${pills(d)} &middot; ${d.ago} ago</div><div class="q">${d.q}</div></div>`).join('');
+  }
+  if (open_().some(d => d.private)) s += `<div style="padding:12px 18px">${privateBox()}</div>`;
+  const done = DECISIONS.filter(d => state.answers[d.id]);
+  if (done.length) {
+    s += `<div class="a-sec">Answered</div>`;
+    s += done.map(d => `<div class="a-row answered"><div class="meta">${pills(d)}</div><div>${d.q}</div><div class="note">You: ${state.answers[d.id].value}</div></div>`).join('');
+  }
+  if (aOpen && !state.answers[aOpen]) {
+    const d = DECISIONS.find(x => x.id === aOpen);
+    s += `<div class="sheet"><button class="back" onclick="aOpen=null;render()">&larr; Decisions</button>
+      <div class="meta note">${pills(d)} &middot; from the ${d.team} Lead &middot; ${d.ago} ago</div>
+      <div class="q" style="font-size:20px;margin:8px 0">${d.q}</div>${evidence(d, true)}${answerControls(d)}</div>`;
+  } else aOpen = null;
+  return s;
+}
+
+// ---------- Variant B: one at a time, full screen ----------
+function VariantB() {
+  const queue = open_().filter(d => !d.private).sort((a, b) => state.later.indexOf(a.id) - state.later.indexOf(b.id));
+  const priv = open_().some(d => d.private);
+  if (!queue.length) return `<div class="b-done"><div style="font-size:40px">&#10003;</div>Nothing needs you.<br>Your Teams are working.${priv ? '<div style="margin-top:20px">' + privateBox() + '</div>' : ''}</div>`;
+  const d = queue[0];
+  return `<div class="b-top"><span>${queue.length} waiting on you</span><span>${d.ago} ago</span></div>
+    <div class="b-card"><div>${pills(d)}</div><div class="q">${d.q}</div>
+    <div class="note">${d.why}</div>
+    <details><summary>Evidence (${d.evidence.length})</summary><div class="ev">${d.evidence.map(e => `<div>&middot; <a href="#" onclick="return false">${e}</a></div>`).join('')}</div></details>
+    <div class="grow"></div>${answerControls(d)}
+    <button class="b-later" onclick="state.later=state.later.filter(x=>x!=='${d.id}');state.later.push('${d.id}');render()">Later</button></div>`;
+}
+
+// ---------- Variant C: a thread per Team, Decisions inline ----------
+let cTeam = 'Code';
+const CHAT = {
+  Code: [ { who: 'Code Lead', t: 'Morning. 4 PRs merged overnight, 2 in review. Two things need you below.' } ],
+  Etsy: [ { who: 'Etsy Lead', t: '3 orders shipped yesterday. New listings are ready.' } ],
+  Books: [ { who: 'Books Lead', t: 'Puzzle book 1 interior is done. A few things before the upload pack.' } ],
+  Assistant: [],
+};
+function VariantC() {
+  const teams = Object.keys(CHAT);
+  let s = `<div class="c-tabs">${teams.map(t => {
+    const n = open_().filter(d => d.team === t).length;
+    return `<button class="c-tab ${t === cTeam ? 'on' : ''}" onclick="cTeam='${t}';render()">${t}${n ? `<span class="n">${n}</span>` : ''}</button>`;
+  }).join('')}</div><div class="c-thread">`;
+  for (const m of CHAT[cTeam]) s += `<div class="msg ${m.me ? 'me' : ''}">${m.me ? '' : `<div class="who">${m.who}</div>`}${m.t}</div>`;
+  for (const d of DECISIONS.filter(x => x.team === cTeam)) {
+    if (d.private) { s += privateBox(); continue; }
+    const a = state.answers[d.id];
+    s += `<div class="msg dec ${a ? 'answered' : ''}"><div class="who">${cTeam} Lead &middot; Decision &middot; ${d.ago} ago</div><div>${pills(d)}</div><div class="q" style="margin:4px 0">${d.q}</div>${evidence(d, false)}`;
+    if (d.fallback) s += `<div class="note">${d.fallback}</div>`;
+    if (!a && d.options) s += `<div class="chips">${d.options.map(o => `<button class="chip" title="${o.eff}" onclick="answer('${d.id}', ${JSON.stringify(o.label).replace(/"/g, '&quot;')})">${o.label}</button>`).join('')}</div>`;
+    s += `</div>`;
+    if (a) s += `<div class="msg me">${a.value}</div>`;
+  }
+  s += `</div><div class="c-compose"><input class="line" id="cline" placeholder="Message the ${cTeam} Lead, or answer in a line" oninput="capc(this)" onkeydown="if(event.key==='Enter'&&this.value)sendC(this.value)"><div class="cap" id="cap">0 / 500</div></div>`;
+  return s;
+}
+function capc(el) { const c = document.getElementById('cap'); c.textContent = `${el.value.length} / 500`; c.className = 'cap' + (el.value.length > 500 ? ' over' : ''); }
+function sendC(v) {
+  const pending = open_().find(d => d.team === cTeam && !d.private);
+  CHAT[cTeam].push({ me: true, t: v });
+  if (pending && pending.line) { state.answers[pending.id] = { value: v, at: new Date().toLocaleTimeString() }; }
+  render();
+}
+
+// ---------- side panel content per variant ----------
+const PUSH = {
+  A: ['Pooka &middot; 4 Decisions waiting', 'Morning summary, once a day, plus one push per Hard line Decision.'],
+  B: ['Etsy: Publish 3 new listings?', 'One push per Decision, the question itself as the text; tap opens that card.'],
+  C: ['Code Lead: Close 14 stale issues? (acts in 5h 40m)', 'Pushes read like a message from that Team\'s Lead; long-press to answer from the lock screen.'],
+};
+const QS = {
+  A: ['Is a list the right home, or is "open the app to triage" already too much friction?', 'Timed Decisions sorted on top: right?', 'Answered ones stay visible below: how long?'],
+  B: ['Is "one at a time" good for 7 Decisions but bad for 30?', '"Later" just reorders; should it snooze until a time?', 'No place to talk to a Lead here: that has to live somewhere else.'],
+  C: ['Decisions mixed into conversation: do they get lost in chatter?', 'A free line answers the oldest open fact question: too magic?', 'Chat with a Lead and the Decision inbox become one surface: is that what you want?'],
+};
+
+// ---------- switcher ----------
+const VARIANTS = { A: ['Inbox list', VariantA], B: ['One at a time', VariantB], C: ['Thread per Team', VariantC] };
+const keys = Object.keys(VARIANTS);
+let cur = new URLSearchParams(location.search).get('variant') || 'A';
+if (!VARIANTS[cur]) cur = 'A';
+function go(k) { cur = k; const u = new URL(location); u.searchParams.set('variant', k); history.replaceState(null, '', u); render(); }
+function step(n) { go(keys[(keys.indexOf(cur) + n + keys.length) % keys.length]); }
+document.getElementById('prev').onclick = () => step(-1);
+document.getElementById('next').onclick = () => step(1);
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input, textarea, [contenteditable]')) return;
+  if (e.key === 'ArrowLeft') step(-1);
+  if (e.key === 'ArrowRight') step(1);
+});
+function render() {
+  document.getElementById('screen').innerHTML = VARIANTS[cur][1]();
+  document.getElementById('label').textContent = `${cur} (${VARIANTS[cur][0]})`;
+  document.getElementById('pushes').innerHTML = `<div class="push"><b>POOKA &middot; now</b>${PUSH[cur][0]}</div><div class="note">${PUSH[cur][1]}</div>`;
+  document.getElementById('qs').innerHTML = QS[cur].map(q => `<div>&middot; ${q}</div>`).join('');
+  document.getElementById('state').textContent = JSON.stringify({ variant: cur, open: open_().map(d => d.id), ...state }, null, 2);
+}
+render();
+</script>
+</body>
+</html>
