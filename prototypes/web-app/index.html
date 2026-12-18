@@ -1,0 +1,369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pooka web app prototype</title>
+<meta name="claude:search" content="A throwaway, clickable prototype of a self-hosted AI agent team app, in three navigation layouts switched from a floating bar. You move between a decision inbox, team chat threads, runs and transcripts, queues and records, changelogs, secrets, setup and sign-in. Phone-first, neutral shadcn-style look with an orange accent. Like a mobile inbox and messaging app crossed with a CI dashboard.">
+<!--
+  PROTOTYPE, throw away. Answers: "What screens does the v0 web app have, and how
+  does the Person move between them?" (wayfinder ticket #29).
+  Three variants of the whole app, switchable with the floating bar or ← →, and by
+  hash: #variant-a (Threads), #variant-b (Inbox), #variant-c (Control room).
+  Every screen is shared; only the shell, home and navigation differ per variant.
+  State is in memory; answering a Decision is a stub. Sample data throughout.
+  Real build per ADR 0010: Vite + TypeScript + Tailwind + shadcn/ui in web/.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script>
+tailwind.config={theme:{extend:{fontFamily:{sans:['Geist','system-ui','sans-serif'],mono:['Geist Mono','ui-monospace','monospace']},colors:{bg:'var(--bg)',card:'var(--card)',ink:'var(--ink)',mut:'var(--mut)',line:'var(--line)',soft:'var(--soft)',acc:'var(--acc)',accs:'var(--accs)',ok:'var(--ok)',bad:'var(--bad)',oks:'var(--oks)',bads:'var(--bads)'}}}}
+</script>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fafafa,#09090b);--card:light-dark(#ffffff,#111113);--ink:light-dark(#09090b,#fafafa);
+--mut:light-dark(#71717a,#a1a1aa);--line:light-dark(#e4e4e7,#27272a);--soft:light-dark(#f4f4f5,#1c1c1f);
+--acc:light-dark(#e8590c,#ff7a2e);--accs:light-dark(#fff4ec,#2a1508);
+--ok:light-dark(#15803d,#4ade80);--oks:light-dark(#ecfdf3,#0d2216);--bad:light-dark(#dc2626,#f87171);--bads:light-dark(#fef2f2,#2a0f0f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body,#root{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Geist,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit;color:inherit}
+input,textarea{font-size:16px}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.scroll{overflow-x:auto}
+.snap{scroll-snap-type:x mandatory}.snap>*{scroll-snap-align:start}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<div id="root"><p style="padding:24px">Loading the Pooka prototype…</p></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+{
+const {useState,useEffect,useContext,createContext,useRef}=React;
+const html=htm.bind(React.createElement);
+
+/* ---------------- sample data ---------------- */
+const TEAMS=[
+ {id:'code',name:'Code',sub:'notes-app repo',tpl:'Code',agents:[
+   {id:'lead',name:'Lead',role:'Shapes the Team, routes work, raises Decisions',state:'idle',queue:null,next:'on any event'},
+   {id:'impl',name:'Implementer',role:'Turns ready issues into PRs',state:'running',queue:'Issues to build',next:'running now: issue #151'},
+   {id:'rev',name:'Reviewer',role:'Reads PRs against the Playbook, read-only',state:'idle',queue:'PRs to review',next:'when a PR is queued'}]},
+ {id:'brief',name:'Briefing',sub:'mornings, digests, watches',tpl:'Briefing',agents:[
+   {id:'lead',name:'Lead',role:'Shapes the Team, routes work, raises Decisions',state:'idle',queue:null,next:'on any event'},
+   {id:'briefer',name:'Briefer',role:'Writes the daily brief and weekly digest',state:'idle',queue:'Briefs to write',next:'tomorrow 6:30'},
+   {id:'research',name:'Researcher',role:'One-off research on request',state:'idle',queue:'Research asks',next:'when asked'},
+   {id:'watch',name:'Watcher',role:'Pages and prices behind an hourly Check',state:'idle',queue:'Watch hits',next:'Check in 24 min'}]}];
+
+const desk=`<svg viewBox="0 0 320 150" xmlns="http://www.w3.org/2000/svg"><rect width="320" height="150" fill="#f4f4f5"/><rect x="60" y="40" width="200" height="14" rx="3" fill="#3f3f46"/><rect x="92" y="54" width="10" height="70" fill="#71717a"/><rect x="218" y="54" width="10" height="70" fill="#71717a"/><rect x="70" y="122" width="56" height="6" rx="3" fill="#52525b"/><rect x="196" y="122" width="56" height="6" rx="3" fill="#52525b"/><rect x="130" y="26" width="60" height="14" rx="2" fill="#a1a1aa"/></svg>`;
+
+const D0=[
+ {id:'d1',team:'code',from:'Lead',kind:'choice',hard:true,age:'12 min',title:'Merge PR #148: Add CSV export to notes?',
+  why:'The Reviewer passed it against the Playbook and CI is green. Merging is on the Hard line for this Team.',
+  blocks:[{t:'kv',rows:[['CI','passing, 4 checks'],['Review','passed, 2 notes fixed'],['Size','+182 −21, 6 files'],['Closes','issue #139']]},
+   {t:'diff',file:'src/export/csv.py',lines:['@@ def export_notes(notes):','-    raise NotImplementedError','+    rows = [n.as_row() for n in notes]','+    return to_csv(rows, header=HEADER)']},
+   {t:'link',label:'PR #148 on GitHub',sub:'github.com/…/notes-app/pull/148'}],
+  answers:[{label:'Merge',effect:'Merges PR #148 into main and closes issue #139',primary:true},{label:'Send back',effect:'Implementer reworks it with your note',note:true},{label:'Close PR',effect:'Closes the PR; the issue goes back to the Queue'}]},
+ {id:'d2',team:'code',from:'Lead',kind:'change',age:'1 h',title:'Change: add a Docs Agent to the Code Team?',
+  why:'Three merged PRs this week changed behaviour without touching the docs. A Docs Agent would pick up each merged PR and update docs/.',
+  blocks:[{t:'diff',file:'Team shape',lines:['+ Agent  Docs','+   Queue  Merged PRs needing docs','+   Packs  GitHub (read, push branch), Files','+   Wakes  when an Item is queued','  Agent  Reviewer','-   Playbook  v3','+   Playbook  v4 (adds: docs updated?)']}],
+  answers:[{label:'Apply change',effect:'Adds the Agent and Playbook v4 as one Change',primary:true},{label:'Decline',effect:'Nothing changes; the Lead logs why'}]},
+ {id:'d3',team:'brief',from:'Watcher',kind:'choice',age:'3 h',title:'Standing desk dropped to $219. Keep watching?',
+  why:'You asked to hear when it fell below $240. It is $219 at the shop today, its lowest in 60 days.',
+  blocks:[{t:'image',svg:desk,caption:'Product photo from the page (sample)'},{t:'table',cols:['Date','Price','Change'],rows:[['Dec 17','$219','−$30'],['Dec 10','$249','—'],['Nov 28','$249','−$20'],['Nov 01','$269','—']]},{t:'link',label:'Product page',sub:'shop.example.com/desk-pro'}],
+  answers:[{label:'Stop watching',effect:'Removes the watch',primary:true},{label:'Watch for $199',effect:'Keeps the watch with a new threshold'},{label:'Keep as is',effect:'Tells you again on the next drop'}]},
+ {id:'d4',team:'brief',from:'Lead',kind:'fact',age:'5 h',asked:2,title:'Which topics should the weekly digest cover?',
+  why:'The digest Template needs 2 to 5 topics before Friday\'s first run. Asked once before on Dec 15.',
+  blocks:[{t:'md',text:'Suggested from your briefs so far: **agent runtimes**, **SQLite at scale**, **local-first apps**.'}],
+  answers:[{label:'Save topics',effect:'Writes them to the Digest topics Record',primary:true}]},
+ {id:'d5',team:'code',from:'Pooka',kind:'choice',age:'40 min',timed:'Acts at 9:00 pm: retries once',title:'Proof failed: Implementer finished, but no PR appeared',
+  why:'Run 3121 ended "done" for issue #151, but the Proof found no branch or PR for it. Nothing was pushed.',
+  blocks:[{t:'kv',rows:[['Run','3121, Implementer, 18 min'],['Proof','no PR referencing #151'],['Last tool call','git push (refused: auth expired)']]},{t:'link',label:'Open transcript',sub:'Run 3121',run:'r3121'}],
+  answers:[{label:'Retry',effect:'Queues issue #151 again for a fresh Run',primary:true},{label:'Park issue',effect:'Moves #151 to Parked; nobody works it'},{label:'Replace GitHub Secret',effect:'Opens Secrets; the Run retries after',secret:true}]}];
+
+const N0=[
+ {id:'n1',team:'brief',from:'Lead',text:'Daily brief for Thursday is ready: 6 items, 2 flagged.',age:'1 h',list:'Daily briefs',unread:true},
+ {id:'n2',team:null,from:'Pooka',text:'Pooka was down from 2:10 to 5:04 am (host asleep). 3 wakes were run late.',age:'6 h',unread:true},
+ {id:'n3',team:'code',from:'Lead',text:'Reviewer sent PR #147 back to the Implementer (missing test for empty notes).',age:'9 h',unread:false}];
+
+const RUNS=[
+ {id:'r3124',team:'code',agent:'Implementer',wake:'Item queued: issue #151 (retry)',status:'running',dur:'4 min',cost:'$0.31'},
+ {id:'r3123',team:'brief',agent:'Watcher',wake:'Check found 1 price change',status:'done',dur:'1 min',cost:'$0.04'},
+ {id:'r3122',team:'brief',agent:'Briefer',wake:'Schedule: daily 6:30',status:'done',dur:'6 min',cost:'$0.58'},
+ {id:'r3121',team:'code',agent:'Implementer',wake:'Item queued: issue #151',status:'proof failed',dur:'18 min',cost:'$1.12'},
+ {id:'r3120',team:'code',agent:'Reviewer',wake:'Item queued: PR #148',status:'done',dur:'7 min',cost:'$0.46'},
+ {id:'r3119',team:'code',agent:'Lead',wake:'Person message',status:'done',dur:'1 min',cost:'$0.09'},
+ {id:'r3118',team:'brief',agent:'Chore: prune old briefs',wake:'Schedule: weekly Sun 3:00',status:'done',dur:'2 s',cost:'—'},
+ {id:'r3117',team:'code',agent:'Implementer',wake:'Item queued: issue #139',status:'capped',dur:'30 min',cost:'$2.10'}];
+
+const TRANSCRIPT=[
+ {k:'wake',text:'Woken: Item queued on "Issues to build": #151 Sync notes across devices'},
+ {k:'say',text:'Reading the issue and the sync module first.'},
+ {k:'tool',name:'github.get_issue',args:'#151',gate:'allowed',out:'title, body, 3 comments'},
+ {k:'tool',name:'files.read',args:'src/sync/engine.py',gate:'allowed',out:'412 lines'},
+ {k:'say',text:'Plan: add a last-write-wins merge with a vector clock per note. Writing it with tests.'},
+ {k:'tool',name:'files.write',args:'src/sync/merge.py',gate:'allowed',out:'+96 lines'},
+ {k:'tool',name:'shell.run',args:'just check',gate:'allowed',out:'passed, 214 tests'},
+ {k:'tool',name:'git.push',args:'branch issue-151',gate:'allowed',out:'refused: auth token expired',bad:true},
+ {k:'say',text:'Push failed. Finishing; the branch is local only.'},
+ {k:'end',text:'Run ended "done" after 18 min, $1.12 (API-equivalent)'},
+ {k:'proof',text:'Proof: look for a PR that references #151 … none found. Failed: raised a Decision.',bad:true}];
+
+const CHAT0={
+ 'code:lead':[
+  {who:'you',text:'Can you have the Reviewer be stricter about tests for edge cases?',t:'Mon 9:12'},
+  {who:'Lead',text:'Yes. I\'ll add an "edge cases tested?" line to the Playbook. That\'s a Change, so it comes to you as a Decision first.',t:'Mon 9:13'},
+  {who:'sys',text:'Change applied: Playbook v3 (you approved)',t:'Mon 9:20'},
+  {who:'Lead',text:'Issue #139 hit the 30 min cap twice. I split it into #150 and #151 and queued #151 first.',t:'Wed 14:02'},
+  {ref:'d5'},{ref:'d1'},{ref:'d2'}],
+ 'code:impl':[{who:'you',text:'For #151, keep the merge logic out of engine.py.',t:'today 8:40'},{who:'sys',text:'The Lead was copied on this message.',t:'today 8:40'},{who:'Implementer',text:'Understood: I\'ll put it in a new merge.py.',t:'today 8:41'}],
+ 'brief:lead':[
+  {who:'Lead',text:'Morning. Today\'s brief is in Daily briefs. Two items flagged: a price drop and a release you follow.',t:'6:37'},
+  {ref:'n1'},{ref:'d3'},
+  {who:'you',text:'Can the Researcher look into SQLite WAL limits for a write-heavy app?',t:'7:05'},
+  {who:'Lead',text:'Queued for the Researcher. Expect it in Research by noon.',t:'7:05'},{ref:'d4'}]};
+
+const LISTS={code:[
+  {id:'q1',name:'Issues to build',kind:'Queue',agent:'Implementer',backed:'GitHub issues, label ready',items:[['#151 Sync notes across devices','working'],['#150 Conflict banner','queued'],['#144 Dark mode for print view','queued'],['#139 CSV export','done']]},
+  {id:'q2',name:'PRs to review',kind:'Queue',agent:'Reviewer',backed:'GitHub PRs',items:[['PR #148 Add CSV export','done'],['PR #147 Empty notes fix','sent back']]},
+  {id:'r1',name:'Playbook',kind:'Record',backed:'Pooka',items:[['Tests cover edge cases',''],['No new dependency without a note',''],['Docs updated with behaviour',''],['Small PRs: one concern each','']]}],
+ brief:[
+  {id:'q3',name:'Briefs to write',kind:'Queue',agent:'Briefer',backed:'Pooka',items:[['Daily brief Fri','queued'],['Weekly digest #1','waiting on Decision']]},
+  {id:'q4',name:'Research asks',kind:'Queue',agent:'Researcher',backed:'Pooka',items:[['SQLite WAL limits, write-heavy','working']]},
+  {id:'r2',name:'Daily briefs',kind:'Record',backed:'Pooka',items:[['Thu Dec 17: 6 items, 2 flagged',''],['Wed Dec 16: 5 items',''],['Tue Dec 15: 7 items, 1 flagged','']]},
+  {id:'r3',name:'Watches',kind:'Record',backed:'Pooka',items:[['Standing desk under $240',''],['Changelog page of a library you use',''],['Conference CFP page','']]}]};
+
+const CHANGES={code:[
+  {id:'c7',title:'Playbook v3: edge cases tested',by:'Lead proposed, you approved',when:'Mon',lines:['  Agent  Reviewer','-   Playbook  v2','+   Playbook  v3 (adds: edge cases tested?)']},
+  {id:'c6',title:'Implementer cap 30 min',by:'You, directly',when:'Dec 12',lines:['  Agent  Implementer','-   Run cap  none','+   Run cap  30 min']},
+  {id:'c5',title:'Mounted from Code Template',by:'You, at setup',when:'Dec 10',lines:['+ Team  Code (notes-app)','+ Agent  Lead, Implementer, Reviewer','+ Pack  GitHub, Files, Shell']}],
+ brief:[
+  {id:'c4',title:'Watcher Check every hour',by:'Lead proposed, you approved',when:'Dec 14',lines:['  Agent  Watcher','-   Check  every 6 h','+   Check  every 1 h']},
+  {id:'c3',title:'Mounted from Briefing Template',by:'You, at setup',when:'Dec 11',lines:['+ Team  Briefing','+ Agent  Lead, Briefer, Researcher, Watcher','+ Pack  Web, Google (read), Files']}]};
+
+const TOOLS={code:[['GitHub','merge_pr',true],['GitHub','push_branch',false],['GitHub','comment',false],['Shell','run',false]],brief:[['Google','gmail.send',true],['Google','gmail.trash',true],['Web','fetch',false],['Files','write',false]]};
+const SECRETS=[['Anthropic API key','Workspace','set Dec 10'],['GitHub App private key','Code','set Dec 10 · failing'],['Exa API key','Briefing','set Dec 11'],['Google OAuth','Briefing','set Dec 11']];
+const teamOf=id=>TEAMS.find(t=>t.id===id);
+
+/* ---------------- store ---------------- */
+const Ctx=createContext(null);
+const useApp=()=>useContext(Ctx);
+const useWide=()=>{const q='(min-width: 900px)';const [w,s]=useState(matchMedia(q).matches);useEffect(()=>{const m=matchMedia(q),f=()=>s(m.matches);m.addEventListener('change',f);return()=>m.removeEventListener('change',f)},[]);return w};
+
+/* ---------------- primitives ---------------- */
+const cx=(...a)=>a.filter(Boolean).join(' ');
+const Btn=({kind,onClick,children,cls})=>html`<button onClick=${onClick} className=${cx('min-h-[40px] px-3.5 rounded-md text-sm font-medium border transition-colors',kind==='primary'?'bg-ink text-bg border-ink hover:opacity-90':kind==='acc'?'bg-acc text-white border-acc':'bg-card border-line hover:bg-soft',cls)}>${children}</button>`;
+const Pill=({tone,children})=>html`<span className=${cx('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap',tone==='acc'?'bg-accs text-acc':tone==='ok'?'bg-oks text-ok':tone==='bad'?'bg-bads text-bad':'bg-soft text-mut')}>${children}</span>`;
+const Dot=({tone})=>html`<span className=${cx('inline-block w-2 h-2 rounded-full',tone==='acc'?'bg-acc':tone==='ok'?'bg-ok':tone==='bad'?'bg-bad':'bg-line')}></span>`;
+const Card=({children,cls,onClick})=>html`<div onClick=${onClick} className=${cx('bg-card border border-line rounded-xl',onClick&&'cursor-pointer hover:border-mut',cls)}>${children}</div>`;
+const H=({children,sub,right})=>html`<div className="flex items-end justify-between gap-3 mb-3"><div><h2 className="text-lg font-semibold tracking-tight">${children}</h2>${sub&&html`<p className="text-sm text-mut">${sub}</p>`}</div>${right}</div>`;
+const Row=({onClick,left,title,sub,right})=>html`<button onClick=${onClick} className="w-full flex items-center gap-3 px-4 py-3 text-left border-b border-line last:border-0 hover:bg-soft min-h-[52px]">${left}<span className="flex-1"><span className="block text-sm font-medium">${title}</span>${sub&&html`<span className="block text-xs text-mut truncate">${sub}</span>`}</span>${right}<span className="text-mut">›</span></button>`;
+const Avatar=({name,size})=>html`<span className=${cx('inline-flex items-center justify-center rounded-full bg-soft border border-line font-semibold text-xs shrink-0',size==='lg'?'w-10 h-10':'w-7 h-7')}>${name.slice(0,1)}</span>`;
+const statusTone=s=>s==='running'?'acc':s==='done'?'ok':s==='queued'?'':'bad';
+
+/* ---------------- blocks (ADR 0010) ---------------- */
+const MD=({text})=>html`<p className="text-sm">${text.split(/(\*\*[^*]+\*\*)/).map((p,i)=>p.startsWith('**')?html`<strong key=${i}>${p.slice(2,-2)}</strong>`:p)}</p>`;
+function Block({b}){
+ const {go}=useApp();
+ if(b.t==='md')return html`<${MD} text=${b.text}/>`;
+ if(b.t==='kv')return html`<dl className="grid grid-cols-[minmax(0,8em)_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm">${b.rows.map(([k,v])=>html`<${React.Fragment} key=${k}><dt className="text-mut">${k}</dt><dd className="m-0">${v}</dd></${React.Fragment}>`)}</dl>`;
+ if(b.t==='table')return html`<div className="scroll border border-line rounded-lg"><table className="w-full text-sm"><thead><tr>${b.cols.map(c=>html`<th key=${c} className="text-left font-medium text-mut px-3 py-1.5 border-b border-line">${c}</th>`)}</tr></thead><tbody>${b.rows.map((r,i)=>html`<tr key=${i}>${r.map((c,j)=>html`<td key=${j} className="px-3 py-1.5 border-b border-line last:border-0">${c}</td>`)}</tr>`)}</tbody></table></div>`;
+ if(b.t==='diff')return html`<div className="border border-line rounded-lg overflow-hidden"><div className="px-3 py-1.5 text-xs font-mono text-mut bg-soft border-b border-line">${b.file}</div><pre className="scroll m-0 text-xs font-mono leading-5 py-1">${b.lines.map((l,i)=>html`<div key=${i} className=${cx('px-3',l[0]==='+'?'bg-oks text-ok':l[0]==='-'?'bg-bads text-bad':'text-mut')}>${l}</div>`)}</pre></div>`;
+ if(b.t==='link')return html`<a href="#" onClick=${e=>{e.preventDefault();b.run&&go({s:'run',id:b.run})}} className="flex items-center justify-between gap-3 border border-line rounded-lg px-3 py-2 hover:bg-soft"><span><span className="block text-sm font-medium">${b.label}</span><span className="block text-xs text-mut truncate">${b.sub}</span></span><span className="text-mut">↗</span></a>`;
+ if(b.t==='image')return html`<figure className="m-0"><div className="rounded-lg overflow-hidden border border-line [&_svg]:w-full [&_svg]:h-auto" dangerouslySetInnerHTML=${{__html:b.svg}}></div><figcaption className="text-xs text-mut mt-1">${b.caption}</figcaption></figure>`;
+ return null;
+}
+
+/* ---------------- Decision ---------------- */
+function DecisionCard({d,compact}){
+ const {answer,go}=useApp();const [fact,setFact]=useState('');const [note,setNote]=useState(null);
+ const t=teamOf(d.team);
+ if(compact)return html`<${Card} onClick=${()=>go({s:'decision',id:d.id})} cls="p-3.5"><div className="flex items-center gap-2 text-xs text-mut mb-1"><${Dot} tone="acc"/>${t.name} · ${d.from} · ${d.age}${d.hard&&html` · <span className="text-acc font-medium">Hard line</span>`}</div><div className="text-sm font-medium">${d.title}</div></${Card}>`;
+ return html`<${Card} cls="p-4 border-acc/40 shadow-sm">
+  <div className="flex flex-wrap items-center gap-2 text-xs text-mut mb-2"><${Pill} tone="acc">Decision</${Pill}><span>${t.name} · from ${d.from} · ${d.age}</span>${d.hard&&html`<${Pill} tone="bad">Hard line</${Pill}>`}${d.kind==='change'&&html`<${Pill}>Change</${Pill}>`}${d.asked&&html`<${Pill}>asked ${d.asked} of 3</${Pill}>`}</div>
+  <h3 className="text-base font-semibold leading-snug mb-1">${d.title}</h3>
+  <p className="text-sm text-mut mb-3">${d.why}</p>
+  <div className="space-y-2.5 mb-4">${d.blocks.map((b,i)=>html`<${Block} key=${i} b=${b}/>`)}</div>
+  ${d.timed&&html`<p className="text-xs text-acc mb-2">⏱ ${d.timed}</p>`}
+  ${d.kind==='fact'&&html`<div className="mb-3"><textarea id=${'fact-'+d.id} value=${fact} onChange=${e=>setFact(e.target.value.slice(0,500))} rows="2" placeholder="Your answer" className="w-full rounded-md border border-line bg-bg px-3 py-2"></textarea><div className="text-xs text-mut text-right">${fact.length}/500</div></div>`}
+  ${note!==null&&html`<div className="mb-3"><textarea id=${'note-'+d.id} value=${note} onChange=${e=>setNote(e.target.value.slice(0,1000))} rows="2" placeholder="Note for the Implementer" className="w-full rounded-md border border-line bg-bg px-3 py-2"></textarea></div>`}
+  <div className="grid gap-2">${d.answers.map(a=>html`<button key=${a.label} onClick=${()=>{if(a.note&&note===null)return setNote('');if(a.secret)return go({s:'secrets'});answer(d,a)}} className=${cx('text-left rounded-lg border px-3 py-2 min-h-[44px]',a.primary?'bg-ink text-bg border-ink':'border-line hover:bg-soft')}><span className="block text-sm font-semibold">${a.label}</span><span className=${cx('block text-xs',a.primary?'opacity-75':'text-mut')}>${a.effect}</span></button>`)}</div>
+ </${Card}>`;
+}
+const NoticeLine=({n})=>{const {seen,go}=useApp();return html`<button onClick=${()=>{seen(n.id);n.list&&go({s:'lists',team:n.team})}} className="w-full text-left flex gap-2.5 items-start px-3 py-2.5 rounded-lg hover:bg-soft"><${Dot} tone=${n.unread?'acc':''}/><span className="flex-1 -mt-1"><span className="block text-sm">${n.text}</span><span className="block text-xs text-mut">${n.team?teamOf(n.team).name+' · ':''}${n.from} · ${n.age} · Notice</span></span></button>`};
+
+/* ---------------- shared screens ---------------- */
+function DecisionsAll(){const {ds}=useApp();
+ return html`<div><${H} sub=${ds.length+' waiting on you, newest first'}>Decisions</${H}>${ds.length?html`<div className="space-y-3">${TEAMS.map(t=>{const mine=ds.filter(d=>d.team===t.id);return mine.length?html`<div key=${t.id}><div className="text-xs font-medium text-mut mb-1.5">${t.name}</div><div className="space-y-2">${mine.map(d=>html`<${DecisionCard} key=${d.id} d=${d} compact/>`)}</div></div>`:null})}</div>`:html`<${Empty} text="Nothing is waiting on you."/>`}</div>`}
+const Empty=({text})=>html`<div className="text-center text-mut text-sm py-12 border border-dashed border-line rounded-xl">${text}</div>`;
+function DecisionScreen({id}){const {ds,done}=useApp();const d=ds.find(x=>x.id===id);if(!d)return html`<${Empty} text=${done[id]?'Answered: '+done[id]:'Answered.'}/>`;return html`<${DecisionCard} d=${d}/>`}
+
+function Chat({team,agent}){
+ const {ds,ns,chats,send,v}=useApp();const inline=v==='a';const [txt,setTxt]=useState('');const t=teamOf(team);const a=t.agents.find(x=>x.id===agent)||t.agents[0];
+ const key=team+':'+a.id;const msgs=chats[key]||[];const end=useRef(null);
+ useEffect(()=>{end.current&&end.current.scrollIntoView({block:'end'})},[msgs.length]);
+ return html`<div className="flex flex-col h-full">
+  <div className="flex gap-1.5 overflow-x-auto pb-2 mb-2 border-b border-line">${t.agents.map(x=>html`<${ChatTab} key=${x.id} team=${team} a=${x} on=${x.id===a.id}/>`)}</div>
+  ${a.id!=='lead'&&html`<p className="text-xs text-mut mb-2">The Lead is copied on everything you say to ${a.name}.</p>`}
+  <div className="flex-1 overflow-y-auto space-y-3 pb-3">${msgs.map((m,i)=>{
+    if(m.ref){if(!inline)return null;const d=ds.find(x=>x.id===m.ref);if(d)return html`<${DecisionCard} key=${i} d=${d}/>`;const n=ns.find(x=>x.id===m.ref);return n?html`<${NoticeLine} key=${i} n=${n}/>`:null}
+    if(m.who==='sys')return html`<p key=${i} className="text-center text-xs text-mut">${m.text}</p>`;
+    const me=m.who==='you';return html`<div key=${i} className=${cx('flex gap-2',me&&'justify-end')}>${!me&&html`<${Avatar} name=${m.who}/>`}<div className=${cx('max-w-[80%] rounded-2xl px-3.5 py-2 text-sm',me?'bg-ink text-bg rounded-br-sm':'bg-card border border-line rounded-bl-sm')}>${m.text}<div className=${cx('text-[11px] mt-0.5',me?'opacity-60':'text-mut')}>${m.t}</div></div></div>`})}<div ref=${end}></div></div>
+  <form onSubmit=${e=>{e.preventDefault();if(txt.trim()){send(key,txt.trim(),a.name);setTxt('')}}} className="border-t border-line pt-2 flex gap-2 items-end">
+   <div className="flex-1"><textarea id=${'compose-'+key} value=${txt} onChange=${e=>setTxt(e.target.value)} rows="1" placeholder=${'Message '+a.name+' · starts a Run'} className=${cx('w-full rounded-xl border bg-card px-3 py-2.5 resize-none',txt.length>2000?'border-bad':'border-line')}></textarea>${txt.length>1600&&html`<div className=${cx('text-xs text-right',txt.length>2000?'text-bad':'text-mut')}>${txt.length}/2000</div>`}</div>
+   <${Btn} kind="primary" cls="h-[46px]">Send</${Btn}></form></div>`;
+}
+const ChatTab=({team,a,on})=>{const {go}=useApp();return html`<button onClick=${()=>go({s:'chat',team,agent:a.id},true)} className=${cx('shrink-0 rounded-full px-3 py-1.5 text-sm border min-h-[36px]',on?'bg-ink text-bg border-ink':'border-line hover:bg-soft')}>${a.name}</button>`};
+
+function Runs({team}){const {go,cost}=useApp();const rs=RUNS.filter(r=>!team||r.team===team);
+ return html`<div><${H} sub=${team?'This Team\'s Runs, newest first':'Every Run in the Workspace, newest first'}>Runs</${H}><${Card}>${rs.map(r=>html`<${Row} key=${r.id} onClick=${()=>go({s:'run',id:r.id})} left=${html`<${Dot} tone=${statusTone(r.status)}/>`} title=${(team?'':teamOf(r.team).name+' · ')+r.agent} sub=${r.wake+' · '+r.dur+(cost?' · '+r.cost:'')} right=${html`<${Pill} tone=${statusTone(r.status)}>${r.status}</${Pill}>`}/>`)}</${Card}></div>`}
+function RunScreen({id}){const {cost}=useApp();const r=RUNS.find(x=>x.id===id)||RUNS[3];const live=r.status==='running';
+ return html`<div><${H} sub=${teamOf(r.team).name+' · '+r.wake} right=${html`<${Pill} tone=${statusTone(r.status)}>${live?'● live':r.status}</${Pill}>`}>Run ${r.id.slice(1)} · ${r.agent}</${H}>
+  <${Card} cls="p-3 mb-3"><${Block} b=${{t:'kv',rows:[['Duration',r.dur],...(cost?[['Cost',r.cost+' (API-equivalent)']]:[]),['Tool calls','6, all through the gate'],['Proof',r.status==='proof failed'?'failed: raised a Decision':'passed']]}}/></${Card}>
+  <ol className="relative border-l border-line ml-2 space-y-3">${TRANSCRIPT.map((s,i)=>html`<li key=${i} className="ml-4"><span className=${cx('absolute -left-[5px] w-2.5 h-2.5 rounded-full mt-1.5',s.bad?'bg-bad':s.k==='tool'?'bg-mut':'bg-line')}></span>
+   ${s.k==='tool'?html`<div className="text-sm"><span className="font-mono text-xs bg-soft rounded px-1.5 py-0.5">${s.name}</span> <span className="text-mut">${s.args}</span><div className=${cx('text-xs',s.bad?'text-bad':'text-mut')}>gate: ${s.gate} → ${s.out}</div></div>`:html`<p className=${cx('text-sm',s.k!=='say'&&'text-mut',s.bad&&'text-bad')}>${s.text}</p>`}</li>`)}${live&&html`<li className="ml-4 text-sm text-acc">Streaming…</li>`}</ol></div>`}
+
+function Lists({team}){const {go}=useApp();const ls=LISTS[team];
+ return html`<div><${H} sub="Queues hold work; Records hold what the Team knows">Lists</${H}>${['Queue','Record'].map(k=>html`<div key=${k} className="mb-4"><div className="text-xs font-medium text-mut mb-1.5">${k}s</div><${Card}>${ls.filter(l=>l.kind===k).map(l=>html`<${Row} key=${l.id} onClick=${()=>go({s:'list',team,id:l.id})} title=${l.name} sub=${(l.agent?'worked by '+l.agent+' · ':'')+l.items.length+' Items · '+l.backed}/>`)}</${Card}></div>`)}</div>`}
+function ListScreen({team,id}){const l=LISTS[team].find(x=>x.id===id);
+ return html`<div><${H} sub=${l.kind+(l.agent?' worked by '+l.agent:'')+' · backed by '+l.backed}>${l.name}</${H}><${Card}>${l.items.map(([n,s])=>html`<div key=${n} className="flex items-center gap-3 px-4 py-3 border-b border-line last:border-0"><span className="flex-1 text-sm">${n}</span>${s&&html`<${Pill} tone=${statusTone(s)}>${s}</${Pill}>`}</div>`)}</${Card}>${l.kind==='Record'&&html`<p className="text-xs text-mut mt-2">Records have no status. Open an Item to read it in full (blocks).</p>`}</div>`}
+
+function Changes({team}){const [open,setOpen]=useState(CHANGES[team][0].id);
+ return html`<div><${H} sub="Every edit to this Team's shape, newest first. Revert is a new Change.">Changelog</${H}><div className="space-y-2">${CHANGES[team].map(c=>html`<${Card} key=${c.id} cls="p-3"><button onClick=${()=>setOpen(open===c.id?null:c.id)} className="w-full text-left flex justify-between gap-2"><span><span className="block text-sm font-medium">${c.title}</span><span className="block text-xs text-mut">${c.by} · ${c.when}</span></span><span className="text-mut">${open===c.id?'−':'+'}</span></button>${open===c.id&&html`<div className="mt-3 space-y-2"><${Block} b=${{t:'diff',file:'Team shape',lines:c.lines}}/><${Btn}>Revert this Change</${Btn}></div>`}</${Card}>`)}</div></div>`}
+
+function TeamSettings({team}){const t=teamOf(team);const [tools,setTools]=useState(TOOLS[team]);
+ return html`<div className="space-y-5"><${H} sub=${'From the '+t.tpl+' Template. Edits here are Changes you make directly.'}>${t.name} settings</${H}>
+  <section><div className="text-xs font-medium text-mut mb-1.5">Agents and wakes</div><${Card}>${t.agents.map(a=>html`<div key=${a.id} className="px-4 py-3 border-b border-line last:border-0"><div className="text-sm font-medium">${a.name}</div><div className="text-xs text-mut">${a.role}${a.queue?' · works '+a.queue:''} · wakes ${a.next}</div></div>`)}</${Card}></section>
+  <section><div className="text-xs font-medium text-mut mb-1.5">Hard line: tools that always need a Decision</div><${Card}>${tools.map(([p,n,on],i)=>html`<label key=${n} className="flex items-center gap-3 px-4 py-3 border-b border-line last:border-0 cursor-pointer min-h-[48px]"><span className="flex-1 text-sm"><span className="text-mut">${p} ·</span> <span className="font-mono text-xs">${n}</span></span><input id=${'hl-'+team+'-'+n} type="checkbox" checked=${on} onChange=${()=>setTools(tools.map((x,j)=>j===i?[x[0],x[1],!x[2]]:x))} className="w-5 h-5 accent-[var(--acc)]"/></label>`)}</${Card}><p className="text-xs text-mut mt-1">Defaults come from each pack. Moving a tool is a Change.</p></section></div>`}
+
+function Secrets(){const [v,setV]=useState('');const [saved,setSaved]=useState(false);
+ return html`<div className="space-y-4"><${H} sub="Write-only. Replace or delete; never shown again, never in chat or transcripts.">Secrets</${H}>
+  <${Card}>${SECRETS.map(([n,s,w])=>html`<div key=${n} className="flex items-center gap-3 px-4 py-3 border-b border-line last:border-0"><span className="flex-1"><span className="block text-sm font-medium">${n}</span><span className=${cx('block text-xs',w.includes('failing')?'text-bad':'text-mut')}>${s} · ${w}</span></span><span className="font-mono text-mut text-sm">••••••</span><${Btn}>Replace</${Btn}></div>`)}</${Card}>
+  <${Card} cls="p-4"><div className="text-sm font-medium mb-2">Add a Secret</div><form onSubmit=${e=>{e.preventDefault();setSaved(true);setV('')}} className="flex gap-2"><input type="password" autoComplete="off" value=${v} onChange=${e=>{setV(e.target.value);setSaved(false)}} placeholder="Paste a key" className="flex-1 rounded-md border border-line bg-bg px-3 py-2"/><${Btn} kind="primary">Save</${Btn}></form>${saved&&html`<p className="text-xs text-ok mt-2">Saved. It won't be shown again.</p>`}</${Card}></div>`}
+
+function Setup(){const [step,setStep]=useState(1);const steps=['Pick a Template','Connect','Tell the Lead','Approve the Team'];
+ return html`<div><${H} sub="Mount a Template, connect its packs, then let the Lead specialize it">New Team</${H}>
+  <ol className="flex gap-1 mb-4">${steps.map((s,i)=>html`<li key=${s} className="flex-1"><div className=${cx('h-1 rounded-full mb-1',i<step?'bg-acc':'bg-line')}></div><span className=${cx('text-[11px]',i+1===step?'text-ink font-medium':'text-mut')}>${s}</span></li>`)}</ol>
+  ${step===1&&html`<div className="grid gap-2">${[['Code','GitHub issues in, reviewed PRs out'],['Briefing','Morning brief, digests, watches'],['Blank','Just a Lead; describe the Team in words']].map(([n,s])=>html`<${Card} key=${n} onClick=${()=>setStep(2)} cls="p-4"><div className="font-medium">${n}</div><div className="text-sm text-mut">${s}</div></${Card}>`)}</div>`}
+  ${step===2&&html`<${Card} cls="p-4 space-y-3"><div className="text-sm">The Code Template needs a GitHub App and a repo.</div><${Block} b=${{t:'kv',rows:[['GitHub App','installed ✓'],['App key','paste into a Secret (write-only)'],['Repo','notes-app ▾'],['Connection','checked: can read issues ✓']]}}/><${Btn} kind="primary" onClick=${()=>setStep(3)}>Continue</${Btn}></${Card}>`}
+  ${step===3&&html`<${Card} cls="p-4 space-y-3"><p className="text-sm">Tell the Lead what this Team is for, in plain words. It proposes the Team as one Change.</p><textarea id="setup-brief" rows="3" className="w-full rounded-md border border-line bg-bg px-3 py-2" defaultValue="Only pick up issues labelled ready. Keep PRs small. Python repo, uses just check."></textarea><${Btn} kind="primary" onClick=${()=>setStep(4)}>Send to the Lead</${Btn}></${Card}>`}
+  ${step===4&&html`<${Card} cls="p-4 space-y-3"><div className="text-sm font-medium">Lead proposes: Code Team for notes-app</div><${Block} b=${{t:'diff',file:'Team shape',lines:['+ Agent  Lead','+ Agent  Implementer  Queue: Issues to build (label ready)','+ Agent  Reviewer     Playbook v1 (small PRs, tests)','+ Check  GitHub backstop, hourly','+ Hard line  github.merge_pr']}}/><div className="flex gap-2"><${Btn} kind="primary" onClick=${()=>setStep(1)}>Approve the Team</${Btn}><${Btn} onClick=${()=>setStep(3)}>Ask for changes</${Btn}></div></${Card}>`}</div>`}
+
+function Login(){return html`<div className="max-w-sm mx-auto py-10 text-center space-y-4"><div className="mx-auto w-14 h-14 rounded-2xl bg-ink text-bg flex items-center justify-center text-2xl font-bold">P</div><h2 className="text-2xl font-semibold tracking-tight">Welcome to Pooka</h2><p className="text-sm text-mut">You reached this install over your tailnet as <strong className="text-ink">owner@tailnet</strong> from <strong className="text-ink">phone</strong>. The first person to sign in becomes this Workspace's Person.</p><${Btn} kind="primary" cls="w-full">Continue as owner@tailnet</${Btn}><p className="text-xs text-mut">No password: Pooka trusts the tailnet's identity. Later visits skip this screen.</p></div>`}
+
+function Workspace(){const {go,cost,setCost}=useApp();return html`<div className="space-y-4"><${H} sub="One Person, this install">Settings</${H}><${Card}>
+ <${Row} onClick=${()=>go({s:'secrets'})} title="Secrets" sub="4 set · 1 failing"/>
+ <${Row} onClick=${()=>go({s:'setup'})} title="New Team from a Template" sub="Code, Briefing, Blank"/>
+ <${Row} onClick=${()=>go({s:'runs'})} title="All Runs" sub="Across every Team"/>
+ <${Row} onClick=${()=>go({s:'login'})} title="Signed in as owner@tailnet" sub="via tailnet identity · see first sign-in"/>
+ <label className="flex items-center gap-3 px-4 py-3 min-h-[52px]"><span className="flex-1 text-sm font-medium">Show cost<span className="block text-xs text-mut font-normal">Always recorded; this only hides it</span></span><input id="cost" type="checkbox" checked=${cost} onChange=${()=>setCost(!cost)} className="w-5 h-5 accent-[var(--acc)]"/></label></${Card}>
+ <p className="text-xs text-mut">Sample data throughout this prototype.</p></div>`}
+
+function TeamOverview({team}){const {go,ds}=useApp();const t=teamOf(team);const n=ds.filter(d=>d.team===team).length;
+ return html`<div className="space-y-4"><${H} sub=${t.sub}>${t.name}</${H}>
+  ${n>0&&html`<${Card} onClick=${()=>go({s:'decisions',team})} cls="p-3 border-acc"><span className="text-sm font-medium text-acc">${n} Decision${n>1?'s':''} waiting</span></${Card}>`}
+  <${Card}>${t.agents.map(a=>html`<${Row} key=${a.id} onClick=${()=>go({s:'chat',team,agent:a.id})} left=${html`<${Avatar} name=${a.name}/>`} title=${a.name} sub=${a.state==='running'?'● '+a.next:(a.queue?a.queue+' · ':'')+'wakes '+a.next} right=${a.state==='running'&&html`<${Pill} tone="acc">running</${Pill}>`}/>`)}</${Card}></div>`}
+
+const SCREENS={decisions:p=>html`<${DecisionsAll} ...${p}/>`,decision:p=>html`<${DecisionScreen} ...${p}/>`,chat:p=>html`<${Chat} ...${p}/>`,runs:p=>html`<${Runs} ...${p}/>`,run:p=>html`<${RunScreen} ...${p}/>`,lists:p=>html`<${Lists} ...${p}/>`,list:p=>html`<${ListScreen} ...${p}/>`,changes:p=>html`<${Changes} ...${p}/>`,teamSettings:p=>html`<${TeamSettings} ...${p}/>`,secrets:()=>html`<${Secrets}/>`,setup:()=>html`<${Setup}/>`,login:()=>html`<${Login}/>`,settings:()=>html`<${Workspace}/>`,team:p=>html`<${TeamOverview} ...${p}/>`,notices:()=>html`<${Notices}/>`};
+const Screen=({r})=>SCREENS[r.s]?SCREENS[r.s](r):null;
+function Notices(){const {ns}=useApp();return html`<div><${H} sub="FYIs that need no answer">Notices</${H}><div className="space-y-1">${ns.map(n=>html`<${NoticeLine} key=${n.id} n=${n}/>`)}</div></div>`}
+const title=r=>({decisions:'Decisions',decision:'Decision',chat:'Chat',runs:'Runs',run:'Run',lists:'Lists',list:'List',changes:'Changelog',teamSettings:'Team settings',secrets:'Secrets',setup:'New Team',login:'Sign in',settings:'Settings',team:'Team',notices:'Notices'})[r.s];
+const TeamMenu=({team})=>{const {go}=useApp();return html`<div className="flex gap-1.5 overflow-x-auto">${[['chat','Chat'],['lists','Lists'],['runs','Runs'],['changes','Changelog'],['teamSettings','Settings']].map(([s,l])=>html`<button key=${s} onClick=${()=>go({s,team})} className="shrink-0 text-sm px-3 py-1.5 rounded-md border border-line hover:bg-soft min-h-[36px]">${l}</button>`)}</div>`};
+const BackBar=({onBack,children,right})=>html`<div className="sticky top-0 z-10 bg-bg/95 backdrop-blur border-b border-line flex items-center gap-2 px-2 h-14"><button onClick=${onBack} className="w-11 h-11 rounded-md hover:bg-soft text-xl" aria-label="Back">‹</button><div className="flex-1 font-semibold truncate">${children}</div>${right}</div>`;
+
+/* ================= Variant A: Threads ================= */
+function VariantA(){
+ const wide=useWide();const app=useApp();const {stack,tab,setTab,back,go,ds,ns}=app;const r=stack[stack.length-1];
+ const tabs=[['teams','Teams'],['decisions','Decisions',ds.length],['activity','Activity'],['settings','Settings']];
+ const threads=html`<div className="space-y-1">${TEAMS.map(t=>{const n=ds.filter(d=>d.team===t.id).length;const last=(app.chats[t.id+':lead']||[]).filter(m=>m.text).slice(-1)[0];return html`<button key=${t.id} onClick=${()=>go({s:'chat',team:t.id,agent:'lead'},true)} className=${cx('w-full flex gap-3 items-center p-3 rounded-xl text-left hover:bg-soft',r&&r.team===t.id&&wide&&'bg-soft')}><${Avatar} name=${t.name} size="lg"/><span className="flex-1"><span className="flex justify-between"><span className="font-semibold">${t.name}</span><span className="text-xs text-mut">${last?last.t:''}</span></span><span className="block text-sm text-mut truncate">${last?last.text:''}</span></span>${n>0&&html`<span className="bg-acc text-white text-xs font-semibold rounded-full min-w-[22px] h-[22px] flex items-center justify-center px-1.5">${n}</span>`}</button>`})}
+  <button onClick=${()=>go({s:'setup'})} className="w-full p-3 rounded-xl text-left text-sm text-mut hover:bg-soft">+ New Team</button>
+  <div className="pt-3 mt-2 border-t border-line"><div className="text-xs font-medium text-mut px-3 mb-1">Notices</div>${ns.map(n=>html`<${NoticeLine} key=${n.id} n=${n}/>`)}</div></div>`;
+ const home=tab==='teams'?html`<div><h1 className="text-2xl font-semibold tracking-tight px-1 mb-3">Teams</h1>${threads}</div>`:tab==='decisions'?html`<${DecisionsAll}/>`:tab==='activity'?html`<${Runs}/>`:html`<${Workspace}/>`;
+ const inner=r&&html`${r.team&&r.s!=='decision'&&html`<div className="mb-3"><${TeamMenu} team=${r.team}/></div>`}<${Screen} r=${r}/>`;
+ const head=r&&(r.team?teamOf(r.team).name+(r.s==='chat'?'':' · '+title(r)):title(r));
+ const tabbar=html`<nav className="fixed bottom-0 inset-x-0 z-20 bg-card border-t border-line grid grid-cols-4 pb-[env(safe-area-inset-bottom)]">${tabs.map(([k,l,n])=>html`<button key=${k} onClick=${()=>setTab(k)} className=${cx('h-14 text-xs font-medium relative',tab===k&&!r?'text-ink':'text-mut')}>${l}${n?html`<span className="absolute top-2 ml-1 bg-acc text-white rounded-full px-1.5 text-[10px]">${n}</span>`:''}</button>`)}</nav>`;
+ if(wide)return html`<div className="h-full flex"><aside className="w-[360px] shrink-0 border-r border-line flex flex-col"><div className="flex gap-1 p-2 border-b border-line">${tabs.map(([k,l,n])=>html`<button key=${k} onClick=${()=>setTab(k)} className=${cx('flex-1 text-sm rounded-md py-2',tab===k?'bg-soft font-medium':'text-mut')}>${l}${n?' '+n:''}</button>`)}</div><div className="flex-1 overflow-y-auto p-3">${tab==='teams'?threads:tab==='decisions'?html`<${DecisionsAll}/>`:tab==='activity'?html`<${Runs}/>`:html`<${Workspace}/>`}</div></aside><main className="flex-1 overflow-y-auto">${r?html`<${BackBar} onBack=${back}>${head}</${BackBar}><div className=${cx('p-5 max-w-3xl mx-auto',r.s==='chat'&&'h-[calc(100%-56px)]')}>${inner}</div>`:html`<div className="h-full flex items-center justify-center text-mut text-sm">Pick a Team thread or a Decision.</div>`}</main></div>`;
+ if(r)return html`<div className="h-full flex flex-col"><${BackBar} onBack=${back}>${head}</${BackBar}><div className=${cx('flex-1 p-4 pb-28',r.s==='chat'?'overflow-hidden':'overflow-y-auto')}>${inner}</div></div>`;
+ return html`<div className="h-full overflow-y-auto p-4 pb-32">${home}</div>${tabbar}`;
+}
+
+/* ================= Variant B: Inbox ================= */
+function VariantB(){
+ const wide=useWide();const app=useApp();const {stack,back,go,ds,ns,reset}=app;const r=stack[stack.length-1];
+ const [filter,setFilter]=useState('all');const [drawer,setDrawer]=useState(false);
+ const items=[...ds.map(d=>({d})),...ns.map(n=>({n}))].filter(x=>filter==='all'||(filter==='dec'&&x.d)||(filter===(x.d||x.n).team));
+ const inbox=html`<div><${H} sub=${ds.length+' Decisions, '+ns.filter(n=>n.unread).length+' unread Notices'}>Inbox</${H}>
+  <div className="flex gap-1.5 overflow-x-auto mb-3">${[['all','All'],['dec','Decisions'],...TEAMS.map(t=>[t.id,t.name])].map(([k,l])=>html`<button key=${k} onClick=${()=>setFilter(k)} className=${cx('shrink-0 rounded-full px-3 py-1.5 text-sm border min-h-[36px]',filter===k?'bg-ink text-bg border-ink':'border-line')}>${l}</button>`)}</div>
+  <div className="space-y-2">${items.map((x,i)=>x.d?html`<${DecisionCard} key=${x.d.id} d=${x.d} compact/>`:html`<${Card} key=${x.n.id} cls="p-1"><${NoticeLine} n=${x.n}/></${Card}>`)}${!items.length&&html`<${Empty} text="Inbox zero."/>`}</div></div>`;
+ const nav=html`<nav className="space-y-0.5 text-sm">
+  <button onClick=${()=>{reset();setDrawer(false)}} className=${cx('w-full text-left px-3 py-2 rounded-md flex justify-between',!r?'bg-soft font-medium':'hover:bg-soft')}>Inbox<span className="text-acc font-semibold">${ds.length}</span></button>
+  <div className="text-xs text-mut px-3 pt-4 pb-1">Teams</div>
+  ${TEAMS.map(t=>html`<button key=${t.id} onClick=${()=>{go({s:'team',team:t.id},true);setDrawer(false)}} className=${cx('w-full text-left px-3 py-2 rounded-md flex justify-between',r&&r.team===t.id?'bg-soft font-medium':'hover:bg-soft')}>${t.name}<span className="text-mut">${ds.filter(d=>d.team===t.id).length||''}</span></button>`)}
+  <button onClick=${()=>{go({s:'setup'},true);setDrawer(false)}} className="w-full text-left px-3 py-2 rounded-md text-mut hover:bg-soft">+ New Team</button>
+  <div className="text-xs text-mut px-3 pt-4 pb-1">Workspace</div>
+  ${[['runs','All Runs'],['secrets','Secrets'],['settings','Settings']].map(([s,l])=>html`<button key=${s} onClick=${()=>{go({s},true);setDrawer(false)}} className=${cx('w-full text-left px-3 py-2 rounded-md',r&&r.s===s&&!r.team?'bg-soft font-medium':'hover:bg-soft')}>${l}</button>`)}</nav>`;
+ const tabs=r&&r.team&&html`<div className="flex gap-4 border-b border-line mb-4 overflow-x-auto">${[['team','Overview'],['chat','Chat'],['lists','Lists'],['runs','Runs'],['changes','Changelog'],['teamSettings','Settings']].map(([s,l])=>html`<button key=${s} onClick=${()=>go({s,team:r.team},true)} className=${cx('shrink-0 pb-2 text-sm border-b-2 -mb-px',r.s===s?'border-ink font-medium':'border-transparent text-mut')}>${l}</button>`)}</div>`;
+ const body=r?html`${r.team&&html`<h1 className="text-xl font-semibold tracking-tight mb-2">${teamOf(r.team).name}</h1>`}${tabs}<div className=${r.s==='chat'?'h-[calc(100vh-200px)]':''}><${Screen} r=${r}/></div>`:inbox;
+ if(wide)return html`<div className="h-full flex"><aside className="w-60 shrink-0 border-r border-line p-3"><div className="font-bold text-lg px-3 py-2 mb-2">Pooka</div>${nav}</aside>${!r?html`<main className="flex-1 overflow-y-auto p-6"><div className="max-w-2xl mx-auto">${inbox}</div></main>`:r.s==='decision'?html`<main className="flex-1 flex"><div className="w-[380px] border-r border-line overflow-y-auto p-4">${inbox}</div><div className="flex-1 overflow-y-auto p-6"><div className="max-w-2xl"><${Screen} r=${r}/></div></div></main>`:html`<main className="flex-1 overflow-y-auto p-6"><div className="max-w-3xl mx-auto">${body}</div></main>`}</div>`;
+ return html`<div className="h-full flex flex-col"><header className="sticky top-0 z-10 bg-bg border-b border-line flex items-center gap-2 px-2 h-14">${stack.length>1||(r&&r.s==='decision')?html`<button onClick=${back} className="w-11 h-11 text-xl rounded-md hover:bg-soft" aria-label="Back">‹</button>`:html`<button onClick=${()=>setDrawer(true)} className="w-11 h-11 rounded-md hover:bg-soft" aria-label="Menu">☰</button>`}<span className="font-bold flex-1">${r?(r.team?teamOf(r.team).name:title(r)):'Pooka'}</span>${r&&html`<button onClick=${reset} className="text-sm px-3 h-11 text-acc font-medium">Inbox ${ds.length}</button>`}</header>
+  <div className="flex-1 overflow-y-auto p-4 pb-28">${body}</div>
+  ${drawer&&html`<div className="fixed inset-0 z-30 flex"><div className="w-72 bg-card border-r border-line p-3 overflow-y-auto"><div className="font-bold text-lg px-3 py-2 mb-2">Pooka</div>${nav}</div><button aria-label="Close menu" onClick=${()=>setDrawer(false)} className="flex-1 bg-black/40"></button></div>`}</div>`;
+}
+
+/* ================= Variant C: Control room ================= */
+function VariantC(){
+ const wide=useWide();const app=useApp();const {stack,back,go,ds,ns,reset}=app;const r=stack[stack.length-1];const [pal,setPal]=useState(false);const [q,setQ]=useState('');
+ const dests=[...TEAMS.flatMap(t=>[...t.agents.map(a=>[t.name+' · chat with '+a.name,{s:'chat',team:t.id,agent:a.id}]),[t.name+' · Lists',{s:'lists',team:t.id}],[t.name+' · Runs',{s:'runs',team:t.id}],[t.name+' · Changelog',{s:'changes',team:t.id}],[t.name+' · Settings and Hard line',{s:'teamSettings',team:t.id}]]),['All Decisions',{s:'decisions'}],['All Runs',{s:'runs'}],['Notices',{s:'notices'}],['Secrets',{s:'secrets'}],['New Team',{s:'setup'}],['Settings',{s:'settings'}],['First sign-in',{s:'login'}]];
+ const live=RUNS.filter(x=>x.status==='running');
+ const home=html`<div className="space-y-5">
+  <div><div className="flex items-baseline justify-between mb-2"><h1 className="text-2xl font-semibold tracking-tight">Waiting on you <span className="text-acc">${ds.length}</span></h1><button onClick=${()=>go({s:'decisions'})} className="text-sm text-mut">See all</button></div>
+   <div className="flex gap-3 overflow-x-auto snap pb-2">${ds.map(d=>html`<div key=${d.id} className="w-[78%] sm:w-[320px] shrink-0"><${DecisionCard} d=${d} compact/></div>`)}${!ds.length&&html`<${Empty} text="Nothing waiting."/>`}</div></div>
+  <div className=${cx('grid gap-4',wide&&'grid-cols-2')}>${TEAMS.map(t=>html`<${Card} key=${t.id} cls="overflow-hidden"><button onClick=${()=>go({s:'chat',team:t.id,agent:'lead'})} className="w-full flex items-center justify-between px-4 py-3 border-b border-line hover:bg-soft"><span className="text-left"><span className="block font-semibold">${t.name}</span><span className="block text-xs text-mut">${t.sub}</span></span><span className="text-sm text-mut">Chat ›</span></button>
+   ${t.agents.map(a=>html`<button key=${a.id} onClick=${()=>go({s:'chat',team:t.id,agent:a.id})} className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-soft border-b border-line"><${Dot} tone=${a.state==='running'?'acc':'ok'}/><span className="flex-1"><span className="text-sm font-medium">${a.name}</span><span className="block text-xs text-mut truncate">${a.state==='running'?a.next:(a.queue||'routes work')+' · '+a.next}</span></span></button>`)}
+   <div className="grid grid-cols-4 text-center text-xs">${[['lists','Lists'],['runs','Runs'],['changes','Changes'],['teamSettings','Settings']].map(([s,l])=>html`<button key=${s} onClick=${()=>go({s,team:t.id})} className="py-3 hover:bg-soft text-mut font-medium min-h-[44px]">${l}</button>`)}</div></${Card}>`)}</div>
+  <div className=${cx('grid gap-4',wide&&'grid-cols-2')}><div><div className="text-xs font-medium text-mut mb-1.5">Live now</div><${Card}>${live.map(x=>html`<${Row} key=${x.id} onClick=${()=>go({s:'run',id:x.id})} left=${html`<${Dot} tone="acc"/>`} title=${teamOf(x.team).name+' · '+x.agent} sub=${x.wake+' · '+x.dur}/>`)}<${Row} onClick=${()=>go({s:'runs'})} title="All Runs" sub=${RUNS.length+' today'}/></${Card}></div>
+   <div><div className="text-xs font-medium text-mut mb-1.5">Notices</div><${Card} cls="p-1">${ns.map(n=>html`<${NoticeLine} key=${n.id} n=${n}/>`)}</${Card}></div></div></div>`;
+ const found=dests.filter(([l])=>l.toLowerCase().includes(q.toLowerCase()));
+ return html`<div className="h-full flex flex-col"><header className="sticky top-0 z-10 bg-bg/95 backdrop-blur border-b border-line"><div className="max-w-5xl mx-auto flex items-center gap-2 px-3 h-14">
+   ${r?html`<button onClick=${back} className="w-11 h-11 text-xl rounded-md hover:bg-soft" aria-label="Back">‹</button>`:html`<span className="w-8 h-8 rounded-lg bg-ink text-bg font-bold flex items-center justify-center">P</span>`}
+   <button onClick=${()=>{setPal(true);setQ('')}} className="flex-1 h-10 rounded-lg border border-line bg-card text-left px-3 text-sm text-mut">${r?(r.team?teamOf(r.team).name+' · ':'')+title(r):'Jump to a Team, Agent, List…'}<span className="float-right font-mono text-xs mt-0.5">⌘K</span></button>
+   <button onClick=${reset} className="h-10 px-3 rounded-lg bg-accs text-acc text-sm font-semibold">${ds.length}</button>
+   <button onClick=${()=>go({s:'settings'})} className="w-10 h-10 rounded-lg hover:bg-soft" aria-label="Settings">⚙</button></div></header>
+  <main className="flex-1 overflow-y-auto"><div className=${cx('max-w-5xl mx-auto p-4 pb-28',r&&r.s==='chat'&&'h-full')}>${r?html`${r.team&&r.s!=='chat'&&html`<div className="mb-3"><${TeamMenu} team=${r.team}/></div>`}<${Screen} r=${r}/>`:home}</div></main>
+  ${pal&&html`<div className="fixed inset-0 z-30 bg-black/40 flex items-start justify-center p-4 pt-16" onClick=${()=>setPal(false)}><div onClick=${e=>e.stopPropagation()} className="w-full max-w-lg bg-card border border-line rounded-xl shadow-xl overflow-hidden"><input id="palette" autoFocus value=${q} onChange=${e=>setQ(e.target.value)} placeholder="Type a Team, Agent or screen" className="w-full px-4 py-3 border-b border-line bg-card outline-none"/><div className="max-h-[60vh] overflow-y-auto">${found.map(([l,to])=>html`<button key=${l} onClick=${()=>{reset();go(to);setPal(false)}} className="w-full text-left px-4 py-2.5 text-sm hover:bg-soft min-h-[44px]">${l}</button>`)}</div></div></div>`}</div>`;
+}
+
+/* ================= root, store, switcher ================= */
+const VARIANTS=[['a','Threads',VariantA],['b','Inbox',VariantB],['c','Control room',VariantC]];
+const fromHash=()=>{const m=location.hash.match(/^#variant-([abc])$/);return m?m[1]:'a'};
+function App(){
+ const [v,setV]=useState(fromHash());const [stack,setStack]=useState([]);const [tab,setTabS]=useState('teams');
+ const [ds,setDs]=useState(D0);const [ns,setNs]=useState(N0);const [chats,setChats]=useState(CHAT0);const [done,setDone]=useState({});const [cost,setCost]=useState(true);const [toast,setToast]=useState(null);
+ useEffect(()=>{const f=()=>{setV(fromHash());setStack([])};addEventListener('hashchange',f);return()=>removeEventListener('hashchange',f)},[]);
+ const setVariant=k=>{location.hash='variant-'+k};
+ useEffect(()=>{const f=e=>{if(e.target.closest('input,textarea,[contenteditable]'))return;const i=VARIANTS.findIndex(x=>x[0]===v);if(e.key==='ArrowRight')setVariant(VARIANTS[(i+1)%3][0]);if(e.key==='ArrowLeft')setVariant(VARIANTS[(i+2)%3][0])};addEventListener('keydown',f);return()=>removeEventListener('keydown',f)},[v]);
+ const app={v,stack,tab,ds,ns,chats,done,cost,setCost,
+  setTab:k=>{setTabS(k);setStack([])},
+  go:(r,replace)=>setStack(s=>replace?[r]:[...s,r]),back:()=>setStack(s=>s.slice(0,-1)),reset:()=>setStack([]),
+  answer:(d,a)=>{setDs(x=>x.filter(y=>y.id!==d.id));setDone(x=>({...x,[d.id]:a.label}));setToast(a.label+': '+a.effect);setTimeout(()=>setToast(null),3200)},
+  seen:id=>setNs(x=>x.map(n=>n.id===id?{...n,unread:false}:n)),
+  send:(key,text,name)=>{setChats(c=>({...c,[key]:[...(c[key]||[]),{who:'you',text,t:'now'},...(name!=='Lead'?[{who:'sys',text:'The Lead was copied on this message.',t:'now'}]:[]),{who:'sys',text:'Started a Run for '+name+'…',t:'now'}]}))}};
+ const [k,name,V]=VARIANTS.find(x=>x[0]===v);const i=VARIANTS.findIndex(x=>x[0]===v);
+ return html`<${Ctx.Provider} value=${app}><${V}/>
+  ${toast&&html`<div className="fixed top-3 inset-x-3 z-40 mx-auto max-w-md bg-ink text-bg rounded-lg px-4 py-3 text-sm shadow-lg">${toast}</div>`}
+  <div className="fixed z-50 right-2 bottom-[136px] flex items-center gap-1 rounded-full bg-[#18181b] text-white shadow-2xl ring-2 ring-white/20 px-1 py-1 text-sm select-none">
+   <button onClick=${()=>setVariant(VARIANTS[(i+2)%3][0])} className="w-9 h-9 rounded-full hover:bg-white/10" aria-label="Previous variant">←</button>
+   <span className="px-2 font-medium whitespace-nowrap">${k.toUpperCase()} (${name})</span>
+   <button onClick=${()=>setVariant(VARIANTS[(i+1)%3][0])} className="w-9 h-9 rounded-full hover:bg-white/10" aria-label="Next variant">→</button></div>
+ </${Ctx.Provider}>`;
+}
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+}
+</script>
+</body>
+</html>
