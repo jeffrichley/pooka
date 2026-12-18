@@ -57,7 +57,7 @@ A **Team**'s overview in the web app, declared as a list of widgets (a **List**,
 _Avoid_: Dashboard, view, screen
 
 **Template**:
-A ready-made **Team** for one job, which you mount and then adjust.
+A ready-made **Team** for one job, which you mount (connect what it needs, then let its **Lead** tailor it) and then adjust.
 _Avoid_: Empty factory, blueprint, preset
 
 ### Lists
@@ -99,6 +99,10 @@ _Avoid_: Plugin, integration, skill
 **Secret**:
 A credential the **Person** gives a **Workspace** for its **Tool packs**; it can be replaced or deleted but never shown again, and never appears in a conversation, a **Decision** or a transcript.
 _Avoid_: Password, key, token
+
+**Connection**:
+A **Tool pack**'s link to an outside account for a **Workspace**, made of **Secrets** and settings, with a test that says whether it works; every **Team** granted that **Tool pack** shares it.
+_Avoid_: Integration, check, link
 
 **Hard line**:
 The tools a **Team** may not call without a **Decision**; each **Tool pack** says which of its tools are on it, and the **Person** can move any tool on or off it for a **Team**.
