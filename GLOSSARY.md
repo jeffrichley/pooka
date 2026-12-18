@@ -52,6 +52,10 @@ _Avoid_: Job, session, execution
 A set of edits to a **Team**'s shape (its **Agents**, their instructions, **Tool packs** and **Schedules**, its **Lists**), applied as one; the **Lead** proposes it as a **Decision**, or the **Person** makes it directly.
 _Avoid_: Revision, patch, edit
 
+**Page**:
+A **Team**'s overview in the web app, declared as a list of widgets (a **List**, recent **Runs**, a figure, a block of content) and part of the **Team**'s shape, so editing it is a **Change**.
+_Avoid_: Dashboard, view, screen
+
 **Template**:
 A ready-made **Team** for one job, which you mount and then adjust.
 _Avoid_: Empty factory, blueprint, preset
