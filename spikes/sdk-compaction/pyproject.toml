@@ -1,0 +1,7 @@
+[project]
+name = "sdk-compaction-spike"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = [
+    "claude-agent-sdk>=0.2.199",
+]
