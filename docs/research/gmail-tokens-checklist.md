@@ -33,10 +33,13 @@ Goal: a **Web application** OAuth client, consent screen **External** and **In p
 
 ## 5. Publish to production (do not verify)
 
-1. Google Auth Platform, Audience.
-2. Publishing status shows "Testing". Click Publish app, confirm.
-3. Status must read **In production**. Do NOT submit for verification. In "Testing" Google expires refresh tokens after 7 days, which would make the spike meaningless.
-4. Expect a "needs verification" notice and a user cap (100 users). Ignore both.
+Publish app stays disabled until Branding has an app name, support email, **homepage URL and privacy policy URL** (checked 2026-12-18). Each URL's domain must also be an authorized domain.
+
+1. Google Auth Platform, Branding. Application home page and Application privacy policy link: any public pages you control (the spike used the public repo on github.com). Authorized domains: Add domain, enter that domain (github.com was accepted). Save.
+2. Google Auth Platform, Audience.
+3. Publishing status shows "Testing". Click Publish app, confirm.
+4. Status must read **In production**. Do NOT submit for verification. In "Testing" Google expires refresh tokens after 7 days, which would make the spike meaningless.
+5. Expect a "needs verification" notice and a user cap (100 users). Ignore both.
 
 ## 6. Create the OAuth client
 
