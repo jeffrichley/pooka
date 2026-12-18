@@ -36,6 +36,10 @@ _Avoid_: Cron, timer
 A test run without a model before an **Agent** is woken: it turns anything new it finds into **Items** on a **Queue**, and when it finds nothing, nothing wakes.
 _Avoid_: Poll, probe, heartbeat
 
+**Proof**:
+A test run without a model after a **Run**, showing the work it was for actually landed; a failed **Proof** becomes a **Decision**.
+_Avoid_: Post-check, assertion, verification
+
 **Chore**:
 Work a **Schedule** runs without a model, a tool call or a script, done as one **Agent** with that **Agent**'s tools and limits.
 _Avoid_: Job, cron job, command
@@ -87,3 +91,7 @@ _Avoid_: Guardrail, policy, approval list
 **Decision**:
 A question a **Team** brings to its **Person** because it should not be settled without them: a choice among options, or a fact only the **Person** has.
 _Avoid_: Approval, escalation, ask
+
+**Notice**:
+A message to the **Person** that needs no answer, from Pooka or a **Team**'s **Lead**; it stays unread until the **Person** has seen it.
+_Avoid_: Notification, alert, FYI
