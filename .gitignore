@@ -1,0 +1,8 @@
+# Local OAuth material for the Gmail token spike: never commit.
+client_secret*.json
+**/client_secret*.json
+token*.json
+**/token*.json
+.env
+.venv/
+__pycache__/
