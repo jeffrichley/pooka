@@ -71,12 +71,24 @@ A **List** of work to be done, each **Item** with a status; one **Agent** works 
 _Avoid_: Task list, todo, inbox
 
 **Record**:
-A **List** of information a **Team** keeps and reads, such as research, house style or preferences; its **Items** have no status.
-_Avoid_: Knowledge base, notes, database
+A **List** of information a **Team** keeps and reads, such as research, house style, preferences or lessons; its **Items** have no status, share the fields the **Record** declares, and may be about **Entities**. An **Agent** never changes an **Item** on a **Record**; it writes a new one that supersedes it.
+_Avoid_: Knowledge base, notes, database, memory
 
 **Item**:
 One entry on a **List**; on a **Queue**, a piece of work, which may link to the **Item** it came from.
 _Avoid_: Task, ticket, card
+
+**Entity**:
+A thing a **Team**'s **Records** are about, such as a person, a company, a project or a page, with a name, other names it goes by and a one-line gist.
+_Avoid_: Node, object, subject
+
+**Link**:
+A typed connection between two **Items** or **Entities**, such as an **Item** about an **Entity**, one **Item** superseding another, or a kind an **Agent** names.
+_Avoid_: Edge, relation, reference
+
+**Recall**:
+The **Items** and **Entities** Pooka puts in front of an **Agent** at the start of a **Run** because they match what woke it; when nothing matches, nothing is added.
+_Avoid_: Retrieval, memory, lookup
 
 ### Abilities and limits
 
