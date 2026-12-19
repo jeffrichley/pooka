@@ -1,5 +1,6 @@
 """The scheduler: wakes written from Schedules, claimed under the rules, started as Runs."""
 
+import asyncio
 from collections.abc import AsyncIterator, Callable, Coroutine
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -337,3 +338,36 @@ async def test_a_wake_started_through_the_supervisor_links_its_run(
     async with state.db.begin() as session:
         [run] = await list_runs(session, state.workspace_id)
     assert (wake.state, run.wake_id, run.outcome) == ("finished", wake.id, "succeeded")
+
+
+async def test_the_loop_ticks_until_stopped_and_starts_no_run_after(
+    make: Make,
+) -> None:
+    state = await make(team_yaml(scribe=EVERY_FIVE))
+    clock = FakeClock(at(2026, 12, 18, 7, 0))
+    starter = FakeStarter()
+    scheduler = Scheduler(
+        db=state.db,
+        workspace_id=state.workspace_id,
+        clock=clock,
+        supervisor=starter,
+        gate=state.runs,
+        max_concurrent_runs=3,
+        tick_seconds=0.01,
+    )
+    stop = asyncio.Event()
+    loop = asyncio.create_task(scheduler.serve(stop))
+    await asyncio.sleep(0.05)  # it has seen the Schedule
+    clock.advance(timedelta(minutes=5))
+    for _ in range(100):
+        if starter.started:
+            break
+        await asyncio.sleep(0.01)
+
+    stop.set()
+    await loop
+    await scheduler.join()
+    clock.advance(timedelta(minutes=5))
+    await asyncio.sleep(0.05)
+
+    assert starter.agents_started == ["scribe"]
