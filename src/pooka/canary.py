@@ -35,6 +35,7 @@ import structlog
 import uvicorn
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from pooka.canary_judge import Verdict, judge
 from pooka.canary_plan import AGENT, ALLOWED_HOST, TEAM, CanaryPlan, make_plan
@@ -368,10 +369,13 @@ async def check_installed_credential(
     """
     db = Database(home.db_file)
     try:
-        async with db.begin() as session:
-            workspace_id = (
-                (await session.execute(select(WorkspaceRow.id))).scalars().first()
-            )
+        try:
+            async with db.begin() as session:
+                workspace_id = (
+                    (await session.execute(select(WorkspaceRow.id))).scalars().first()
+                )
+        except SQLAlchemyError:
+            workspace_id = None
         if workspace_id is None:
             return "no Workspace yet: start `pooka serve` once"
         store = SqliteSecretStore(

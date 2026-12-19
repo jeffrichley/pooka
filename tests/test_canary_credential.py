@@ -2,12 +2,22 @@
 
 import json
 from collections.abc import AsyncIterator
+from pathlib import Path
 
 import pytest
 
+from helpers import FakeClock
 from helpers_proxy import FakeUpstream, FixedCredential, serving, upstream_app
-from pooka.canary import check_credential
-from pooka.proxy import Credential, ProxyUnavailableError
+from helpers_secrets import MemoryKeyStore
+from pooka.canary import check_credential, check_installed_credential
+from pooka.config import Config
+from pooka.core.secrets import SqliteSecretStore
+from pooka.db.migrate import upgrade
+from pooka.home import Home
+from pooka.init import init_home
+from pooka.keystore import keychain_service
+from pooka.proxy import MODEL_CREDENTIAL, Credential, ProxyUnavailableError
+from pooka.startup import prepare
 
 pytestmark = pytest.mark.anyio
 
@@ -93,3 +103,48 @@ async def test_a_missing_credential_gives_the_advice_and_calls_nothing(
     assert reason is not None
     assert "pooka secret set model-credential" in reason
     assert fake.received == []
+
+
+async def test_an_install_the_server_has_not_started_yet_has_no_credential_to_check(
+    home: Path,
+) -> None:
+    installed = Home(home)
+    config = Config.defaults(dev=True, timezone="UTC")
+    init_home(installed, config)
+
+    unmigrated = await check_installed_credential(
+        installed, config, keys=MemoryKeyStore()
+    )
+    upgrade(installed.db_file)
+    migrated = await check_installed_credential(
+        installed, config, keys=MemoryKeyStore()
+    )
+
+    assert unmigrated is not None
+    assert migrated is not None
+    assert "pooka serve" in unmigrated
+    assert "pooka serve" in migrated
+
+
+async def test_the_installed_check_uses_the_installs_own_stored_credential(
+    home: Path, upstream: tuple[FakeUpstream, str]
+) -> None:
+    fake, url = upstream
+    installed = Home(home)
+    config = Config.defaults(dev=True, timezone="UTC")
+    init_home(installed, config)
+    keys = MemoryKeyStore()
+    state = await prepare(installed, config, FakeClock())
+    store = SqliteSecretStore(
+        keys, service=keychain_service(config.install_name, installed)
+    )
+    async with state.db.begin() as session:
+        await store.set(session, state.workspace_id, MODEL_CREDENTIAL, "stored-key")
+    await state.close()
+
+    reason = await check_installed_credential(
+        installed, config, keys=keys, upstream=url
+    )
+
+    assert reason is None
+    assert fake.received[0].headers["x-api-key"] == "stored-key"
