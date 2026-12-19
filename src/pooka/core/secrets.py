@@ -5,6 +5,8 @@
 
 from typing import Protocol
 
+import anyio
+import anyio.to_thread
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -63,9 +65,22 @@ class SqliteSecretStore:
         """
         self._keys = keys
         self._service = service
+        self._fernet_cache: Fernet | None = None
+        self._lock = anyio.Lock()
 
-    def _fernet(self) -> Fernet:
-        return Fernet(self._keys.get_or_create(self._service))
+    async def _fernet(self) -> Fernet:
+        """The cipher, with the key fetched once for the life of the store.
+
+        The key store may run a program (the Keychain's `security`), so it is asked once,
+        off the event loop, and not on every read.
+        """
+        async with self._lock:
+            if self._fernet_cache is None:
+                key = await anyio.to_thread.run_sync(
+                    self._keys.get_or_create, self._service
+                )
+                self._fernet_cache = Fernet(key)
+            return self._fernet_cache
 
     async def set(
         self, session: AsyncSession, workspace_id: str, name: str, value: str
@@ -78,7 +93,7 @@ class SqliteSecretStore:
             name: The Secret's name.
             value: Its value.
         """
-        ciphertext = self._fernet().encrypt(value.encode())
+        ciphertext = (await self._fernet()).encrypt(value.encode())
         row = await session.get(SecretRow, (workspace_id, name))
         if row is None:
             session.add(
@@ -114,7 +129,7 @@ class SqliteSecretStore:
             message = f"no secret named {name!r}"
             raise SecretNotFoundError(message)
         try:
-            return self._fernet().decrypt(ciphertext).decode()
+            return (await self._fernet()).decrypt(ciphertext).decode()
         except InvalidToken:
             message = f"secret {name!r} cannot be opened with this install's key"
             raise SecretUnreadableError(message) from None

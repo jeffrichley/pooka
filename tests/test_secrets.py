@@ -20,6 +20,18 @@ pytestmark = pytest.mark.anyio
 PLAINTEXT = "sk-ant-very-secret-value"
 
 
+class CountingKeyStore(MemoryKeyStore):
+    """A key store that counts how often it is asked for a key."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.calls = 0
+
+    def get_or_create(self, service: str) -> bytes:
+        self.calls += 1
+        return super().get_or_create(service)
+
+
 async def with_workspace(db: Database, workspace_id: str = "ws-a") -> None:
     async with db.begin() as session:
         await create_workspace(
@@ -66,6 +78,22 @@ async def test_the_stored_ciphertext_does_not_contain_the_plaintext(
     assert isinstance(stored, bytes)
     assert PLAINTEXT.encode() not in stored
     assert b"very-secret" not in stored
+
+
+async def test_the_key_is_fetched_once_however_many_secrets_are_read(
+    db: Database,
+) -> None:
+    await with_workspace(db)
+    keys = CountingKeyStore()
+    store = SqliteSecretStore(keys, service="svc")
+    async with db.begin() as session:
+        await store.set(session, "ws-a", "k", PLAINTEXT)
+
+    for _ in range(3):
+        async with db.begin() as session:
+            assert await store.get(session, "ws-a", "k") == PLAINTEXT
+
+    assert keys.calls == 1
 
 
 async def test_a_missing_secret_is_refused(db: Database) -> None:
