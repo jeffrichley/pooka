@@ -15,8 +15,8 @@ from pooka.core.run import (
     RunNotFoundError,
     create_run,
     finish_run,
-    get_run,
     list_runs,
+    require_run,
 )
 from pooka.core.secrets import SecretNotFoundError, SqliteSecretStore
 from pooka.core.team import TeamNotFoundError, export_team, import_team, list_teams
@@ -25,7 +25,7 @@ from pooka.core.workspace import (
     Workspace,
     WorkspaceNotFoundError,
     create_workspace,
-    get_workspace,
+    require_workspace,
     set_auth_mode,
 )
 from pooka.db.engine import Database
@@ -51,7 +51,7 @@ async def test_a_workspace_is_read_back_as_created(db: Database) -> None:
             session, workspace_id="ws-a", auth_mode="plan", timezone="Europe/Dublin"
         )
     async with db.begin() as session:
-        found = await get_workspace(session, "ws-a")
+        found = await require_workspace(session, "ws-a")
 
     assert found == Workspace(id="ws-a", auth_mode="plan", timezone="Europe/Dublin")
 
@@ -60,8 +60,8 @@ async def test_a_read_returns_only_its_own_workspace(db: Database) -> None:
     await two_workspaces(db)
 
     async with db.begin() as session:
-        a = await get_workspace(session, "ws-a")
-        b = await get_workspace(session, "ws-b")
+        a = await require_workspace(session, "ws-a")
+        b = await require_workspace(session, "ws-b")
 
     assert (a.timezone, b.timezone) == ("Europe/Dublin", "Asia/Tokyo")
 
@@ -72,8 +72,8 @@ async def test_a_write_in_one_workspace_leaves_the_other_alone(db: Database) -> 
     async with db.begin() as session:
         await set_auth_mode(session, "ws-a", "plan")
     async with db.begin() as session:
-        a = await get_workspace(session, "ws-a")
-        b = await get_workspace(session, "ws-b")
+        a = await require_workspace(session, "ws-a")
+        b = await require_workspace(session, "ws-b")
 
     assert (a.auth_mode, b.auth_mode) == ("plan", "api_key")
 
@@ -111,7 +111,7 @@ async def test_an_unknown_workspace_is_refused(db: Database) -> None:
 
     async with db.begin() as session:
         with pytest.raises(WorkspaceNotFoundError):
-            await get_workspace(session, "ws-missing")
+            await require_workspace(session, "ws-missing")
 
 
 async def test_an_unknown_auth_mode_is_refused_by_the_database(db: Database) -> None:
@@ -236,7 +236,7 @@ async def test_runs_are_read_and_finished_per_workspace(
         a = [r.id for r in await list_runs(session, "ws-a")]
         b = [r.id for r in await list_runs(session, "ws-b")]
         with pytest.raises(RunNotFoundError):
-            await get_run(session, "ws-a", "run-ws-b")
+            await require_run(session, "ws-a", "run-ws-b")
         with pytest.raises(RunNotFoundError):
             await finish_run(
                 session,

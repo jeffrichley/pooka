@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pooka.core.workspace import get_workspace
+from pooka.core.workspace import require_workspace
 from pooka.db.models import AgentRow, ScheduleRow, TeamRow, TeamVersionRow
 from pooka.shape import Schedule, TeamShape
 
@@ -202,7 +202,7 @@ async def import_team(
     if existing is not None:
         message = f"Team {shape.name!r} already exists; a Team changes only by Change"
         raise TeamExistsError(message)
-    timezone = ZoneInfo((await get_workspace(session, workspace_id)).timezone)
+    timezone = ZoneInfo((await require_workspace(session, workspace_id)).timezone)
     full = _with_ids(shape, new_id)
     await _require_free_ids(session, workspace_id, full)
 

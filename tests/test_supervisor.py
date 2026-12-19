@@ -21,7 +21,7 @@ from helpers_runs import (
     supervisor_for,
     transcript_lines,
 )
-from pooka.core.run import get_run, list_runs
+from pooka.core.run import list_runs, require_run
 from pooka.run_contract import WORKER_ENV_VARS, ExitCode
 from pooka.startup import ServerState
 from pooka.supervisor import (
@@ -74,7 +74,7 @@ async def test_the_recorded_run_reads_back_the_same(
     )
 
     async with server.db.begin() as session:
-        again = await get_run(session, server.workspace_id, run.id)
+        again = await require_run(session, server.workspace_id, run.id)
 
     assert again == run
 

@@ -50,7 +50,7 @@ from pooka.core.wake import (
     set_cursor,
     write_wake,
 )
-from pooka.core.workspace import get_workspace
+from pooka.core.workspace import require_workspace
 from pooka.db.engine import Database
 from pooka.slots import due_cron, slot_at
 from pooka.startup import RunsGate
@@ -225,7 +225,7 @@ class Scheduler:
         now = self._clock.now()
         async with self._db.begin() as session:
             timezone = ZoneInfo(
-                (await get_workspace(session, self._workspace_id)).timezone
+                (await require_workspace(session, self._workspace_id)).timezone
             )
             for schedule in await list_schedules(session, self._workspace_id):
                 await self._write_for(session, schedule, now, timezone)

@@ -132,7 +132,7 @@ def _to_wake(row: WakeRow, team: str, agent: str) -> Wake:
     )
 
 
-async def get_wake(session: AsyncSession, workspace_id: str, wake_id: str) -> Wake:
+async def require_wake(session: AsyncSession, workspace_id: str, wake_id: str) -> Wake:
     """Read one wake.
 
     Args:
@@ -220,7 +220,7 @@ async def write_wake(  # noqa: PLR0913 (a wake's identity is these keyword field
             )
         ).scalar_one_or_none()
         if existing is not None:
-            return await get_wake(session, workspace_id, existing)
+            return await require_wake(session, workspace_id, existing)
     waiting = (
         await session.execute(
             select(WakeRow.id)
@@ -250,7 +250,7 @@ async def write_wake(  # noqa: PLR0913 (a wake's identity is these keyword field
         )
     )
     await session.flush()
-    return await get_wake(session, workspace_id, wake_id)
+    return await require_wake(session, workspace_id, wake_id)
 
 
 async def _busy_agents(session: AsyncSession, workspace_id: str) -> set[str]:
@@ -319,7 +319,7 @@ async def claim_wakes(
         busy.add(row.agent_id)
         claimed.append(row.id)
     await session.flush()
-    return [await get_wake(session, workspace_id, wake_id) for wake_id in claimed]
+    return [await require_wake(session, workspace_id, wake_id) for wake_id in claimed]
 
 
 async def _require(session: AsyncSession, workspace_id: str, wake_id: str) -> WakeRow:

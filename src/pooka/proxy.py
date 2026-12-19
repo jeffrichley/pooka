@@ -31,7 +31,7 @@ from pooka.core.secrets import (
     SecretStore,
     SecretUnreadableError,
 )
-from pooka.core.workspace import AuthMode, WorkspaceNotFoundError, get_workspace
+from pooka.core.workspace import AuthMode, WorkspaceNotFoundError, require_workspace
 from pooka.db.engine import Database
 from pooka.keystore import KeyStoreError
 
@@ -120,7 +120,7 @@ class StoredCredential:
         """
         try:
             async with self._db.begin() as session:
-                workspace = await get_workspace(session, self._workspace_id)
+                workspace = await require_workspace(session, self._workspace_id)
                 value = await self._store.get(
                     session, self._workspace_id, MODEL_CREDENTIAL
                 )

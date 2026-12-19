@@ -1,6 +1,6 @@
 """Run records as the host's CLI reaches them: read from an install's database."""
 
-from pooka.core.run import DEFAULT_LIST_LIMIT, Run, get_run, list_runs
+from pooka.core.run import DEFAULT_LIST_LIMIT, Run, list_runs, require_run
 from pooka.db.engine import Database
 from pooka.home import Home
 from pooka.install_teams import install_workspace_id, require_served
@@ -52,6 +52,6 @@ async def show_install_run(home: Home, run_id: str) -> Run:
     try:
         workspace_id = await install_workspace_id(db)
         async with db.begin() as session:
-            return await get_run(session, workspace_id, run_id)
+            return await require_run(session, workspace_id, run_id)
     finally:
         await db.close()

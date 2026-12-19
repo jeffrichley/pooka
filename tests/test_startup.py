@@ -7,7 +7,7 @@ import pytest
 
 from helpers import FakeClock, read_rows, stamp_database
 from pooka.config import Config
-from pooka.core.workspace import get_workspace
+from pooka.core.workspace import require_workspace
 from pooka.db.migrate import DatabaseNewerError, current_revision, head_revision
 from pooka.home import Home
 from pooka.init import init_home
@@ -157,7 +157,7 @@ async def test_the_workspace_takes_the_installs_timezone(install: Home) -> None:
     config = Config.defaults(dev=True, timezone="Europe/Dublin")
     state = await prepare(install, config, FakeClock())
     async with state.db.begin() as session:
-        workspace = await get_workspace(session, state.workspace_id)
+        workspace = await require_workspace(session, state.workspace_id)
     await state.close()
 
     assert workspace.timezone == "Europe/Dublin"

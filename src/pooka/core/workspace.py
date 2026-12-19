@@ -52,7 +52,7 @@ async def create_workspace(
     return _to_workspace(row)
 
 
-async def get_workspace(session: AsyncSession, workspace_id: str) -> Workspace:
+async def require_workspace(session: AsyncSession, workspace_id: str) -> Workspace:
     """Read one Workspace.
 
     Args:

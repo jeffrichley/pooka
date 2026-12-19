@@ -218,7 +218,7 @@ async def interrupt_open_runs(
     return len(rows)
 
 
-async def get_run(session: AsyncSession, workspace_id: str, run_id: str) -> Run:
+async def require_run(session: AsyncSession, workspace_id: str, run_id: str) -> Run:
     """Read one Run.
 
     Args:

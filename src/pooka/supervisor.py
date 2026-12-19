@@ -36,9 +36,9 @@ from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 
 from pooka.clock import Clock
-from pooka.core.run import Run, create_run, finish_run, get_run, last_session_id
+from pooka.core.run import Run, create_run, finish_run, last_session_id, require_run
 from pooka.core.team import export_team
-from pooka.core.workspace import get_workspace
+from pooka.core.workspace import require_workspace
 from pooka.db.engine import Database
 from pooka.db.models import TeamRow
 from pooka.home import Home
@@ -273,7 +273,7 @@ class RunSupervisor:
                     error=error,
                 )
         async with self._db.begin() as session:
-            return await get_run(session, self._workspace_id, run_id)
+            return await require_run(session, self._workspace_id, run_id)
 
     @staticmethod
     def _result_to_record(seen: _Seen) -> ResultEvent | None:
@@ -300,7 +300,7 @@ class RunSupervisor:
                     )
                 )
             ).scalar_one()
-            auth_mode = (await get_workspace(session, self._workspace_id)).auth_mode
+            auth_mode = (await require_workspace(session, self._workspace_id)).auth_mode
             member = next((a for a in shape.agents if a.name == agent), None)
             if member is None or member.id is None:
                 message = f"Team {team!r} has no Agent {agent!r}"

@@ -5,9 +5,15 @@ from typing import Annotated, Any
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 
 from pooka.core.person import Person, SubjectRefusedError, sign_in
-from pooka.core.run import DEFAULT_LIST_LIMIT, Run, RunNotFoundError, get_run, list_runs
+from pooka.core.run import (
+    DEFAULT_LIST_LIMIT,
+    Run,
+    RunNotFoundError,
+    list_runs,
+    require_run,
+)
 from pooka.core.team import TeamNotFoundError, TeamSummary, list_teams
-from pooka.core.workspace import get_workspace
+from pooka.core.workspace import require_workspace
 from pooka.identity import Verifier, verifier_for
 from pooka.startup import Health, ServerState
 
@@ -43,7 +49,7 @@ def create_app(state: ServerState, verifier: Verifier | None = None) -> FastAPI:
     async def health() -> Health:
         """Report up, migrated, Runs and the auth mode. Needs no sign-in."""
         async with state.db.begin() as session:
-            workspace = await get_workspace(session, state.workspace_id)
+            workspace = await require_workspace(session, state.workspace_id)
         return state.health().model_copy(update={"auth_mode": workspace.auth_mode})
 
     @web.get("/api/me")
@@ -87,7 +93,7 @@ def _runs_router(
         """Show one Run of the bound Workspace."""
         try:
             async with state.db.begin() as session:
-                return await get_run(session, person.workspace_id, run)
+                return await require_run(session, person.workspace_id, run)
         except RunNotFoundError as error:
             raise HTTPException(status_code=404, detail="no such Run") from error
 

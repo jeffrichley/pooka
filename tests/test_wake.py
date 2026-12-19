@@ -14,11 +14,11 @@ from pooka.core.wake import (
     Wake,
     claim_wakes,
     finish_wake,
-    get_wake,
     kill_wake,
     list_schedules,
     list_wakes,
     release_wake,
+    require_wake,
     stamp,
     write_wake,
 )
@@ -108,7 +108,7 @@ async def test_claiming_marks_the_wake_claimed_and_counts_the_attempt(
     assert await claim(server, clock) == ["w1"]
 
     async with server.db.begin() as session:
-        wake = await get_wake(session, server.workspace_id, "w1")
+        wake = await require_wake(session, server.workspace_id, "w1")
     assert (wake.state, wake.attempts) == ("claimed", 1)
     assert wake.claimed_at == clock.now()
 
@@ -207,7 +207,7 @@ async def test_a_released_wake_is_pending_again_with_its_attempt_uncounted(
 
     async with server.db.begin() as session:
         await release_wake(session, server.workspace_id, "w1")
-        wake = await get_wake(session, server.workspace_id, "w1")
+        wake = await require_wake(session, server.workspace_id, "w1")
 
     assert (wake.state, wake.attempts) == ("pending", 0)
 
@@ -221,6 +221,6 @@ async def test_a_dead_wake_keeps_its_reason(server: ServerState) -> None:
         await kill_wake(
             session, server.workspace_id, "w1", now=clock.now(), error="no such Agent"
         )
-        wake = await get_wake(session, server.workspace_id, "w1")
+        wake = await require_wake(session, server.workspace_id, "w1")
 
     assert (wake.state, wake.error) == ("dead", "no such Agent")
