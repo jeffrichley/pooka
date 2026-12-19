@@ -95,7 +95,7 @@ def _optional(value: str | None) -> datetime | None:
     return None if value is None else datetime.fromisoformat(value)
 
 
-def _joined() -> Select[tuple[WakeRow, str, str]]:
+def _joined() -> Select[WakeRow, str, str]:
     return (
         select(WakeRow, TeamRow.name, AgentRow.name)
         .join(
@@ -123,7 +123,7 @@ def _to_wake(row: WakeRow, team: str, agent: str) -> Wake:
         slot=_optional(row.slot),
         due_at=datetime.fromisoformat(row.due_at),
         not_before=_optional(row.not_before),
-        state=row.state,  # type: ignore[arg-type]  # the check constraint pins it
+        state=row.state,
         attempts=row.attempts,
         collapsed_into=row.collapsed_into,
         created_at=datetime.fromisoformat(row.created_at),
@@ -155,7 +155,8 @@ async def get_wake(session: AsyncSession, workspace_id: str, wake_id: str) -> Wa
     if found is None:
         message = f"no wake {wake_id!r}"
         raise WakeNotFoundError(message)
-    return _to_wake(*found)
+    row, team, agent = found
+    return _to_wake(row, team, agent)
 
 
 async def list_wakes(
@@ -175,7 +176,7 @@ async def list_wakes(
     if state is not None:
         query = query.where(WakeRow.state == state)
     rows = (await session.execute(query.order_by(WakeRow.due_at, WakeRow.id))).all()
-    return [_to_wake(*row) for row in rows]
+    return [_to_wake(row, team, agent) for row, team, agent in rows]
 
 
 async def write_wake(  # noqa: PLR0913 (a wake's identity is these keyword fields)

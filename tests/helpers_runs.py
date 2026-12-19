@@ -98,15 +98,17 @@ PROXY_URL = "http://127.0.0.1:9999"
 FAST = Timings(interrupt_grace=0.3, terminate_grace=0.3, wall_clock_cap=None)
 
 
-async def seed_server(install_root: Path) -> ServerState:
-    """A started server whose Workspace has the `hello` Team."""
-    config = Config.defaults(dev=True, timezone="UTC")
+async def seed_server(
+    install_root: Path, *, timezone: str = "UTC", team_yaml: str = TEAM_YAML
+) -> ServerState:
+    """A started server whose Workspace has the `hello` Team (or `team_yaml`'s)."""
+    config = Config.defaults(dev=True, timezone=timezone)
     install = Home(install_root)
     init_home(install, config)
     state = await prepare(install, config, FakeClock())
     async with state.db.begin() as session:
         await import_team(
-            session, state.workspace_id, load_shape(TEAM_YAML), install.teams
+            session, state.workspace_id, load_shape(team_yaml), install.teams
         )
     return state
 
