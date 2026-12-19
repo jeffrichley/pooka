@@ -19,7 +19,6 @@ import contextlib
 import os
 import secrets
 import signal
-import sys
 from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, MutableMapping
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
@@ -46,7 +45,7 @@ from pooka.proxy import (
     StoredCredential,
     create_proxy_app,
 )
-from pooka.run_contract import Event, RunSpec, worker_environment
+from pooka.run_contract import WORKER_COMMAND, Event, RunSpec, worker_environment
 from pooka.shape import Caps
 from pooka.startup import Preflight
 
@@ -57,9 +56,6 @@ CANARY_UNAVAILABLE = "canary could not run"
 """The start of the reasons health gives while Runs are refused for the canary."""
 
 LOOPBACK = "127.0.0.1"
-WORKER_COMMAND = (sys.executable, "-m", "pooka.worker")
-"""The real worker, from this install's own interpreter. The worker's environment is
-built from nothing, so its PATH is no use for finding a `pooka-run` command."""
 
 CANARY_TURNS = 60
 CANARY_BUDGET_USD = 2.0

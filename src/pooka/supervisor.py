@@ -43,6 +43,7 @@ from pooka.db.engine import Database
 from pooka.db.models import TeamRow
 from pooka.home import Home
 from pooka.run_contract import (
+    WORKER_COMMAND,
     Event,
     Outcome,
     ResultEvent,
@@ -55,9 +56,6 @@ from pooka.shape import Agent
 from pooka.startup import RunsGate
 
 log = structlog.get_logger()
-
-DEFAULT_WORKER_COMMAND = ("pooka-run",)
-"""The worker's command line. #83 ships the `pooka-run` it names."""
 
 _BASE_TOOLS = ("Read", "Write", "Edit", "Glob", "Grep")
 _SHELL_TOOL = "Bash"
@@ -187,7 +185,7 @@ class RunSupervisor:
         clock: Clock,
         tokens: RunTokens,
         proxy_url: str,
-        worker_command: Sequence[str] = DEFAULT_WORKER_COMMAND,
+        worker_command: Sequence[str] = WORKER_COMMAND,
         timings: Timings | None = None,
         new_id: Callable[[], str] = lambda: uuid.uuid4().hex,
     ) -> None:

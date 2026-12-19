@@ -30,6 +30,7 @@ wall-clock cap.
 (ideally with `ExitCode.CAPPED`). On SIGTERM it may exit at once.
 """
 
+import sys
 from datetime import datetime
 from enum import IntEnum
 from typing import Annotated, Any, Literal
@@ -95,6 +96,10 @@ def outcome_for_exit_code(code: int | None) -> Outcome:
         return "interrupted"
     return _OUTCOME_OF.get(code, "failed")
 
+
+WORKER_COMMAND = (sys.executable, "-m", "pooka.worker")
+"""The worker's command line, from this install's own interpreter. The worker's
+environment is built from nothing, so its PATH could never find a `pooka-run` command."""
 
 PLAIN_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
 PLAIN_LANG = "en_US.UTF-8"

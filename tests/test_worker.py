@@ -5,7 +5,6 @@ import io
 import json
 import subprocess
 import sys
-import tomllib
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -23,8 +22,7 @@ from pooka.agent_runtime import (
     Started,
     Transcript,
 )
-from pooka.run_contract import ExitCode, Usage
-from pooka.supervisor import DEFAULT_WORKER_COMMAND
+from pooka.run_contract import PLAIN_PATH, WORKER_COMMAND, ExitCode, Usage
 from pooka.worker import DEFAULT_RATE_LIMIT_BACKOFF, serve
 
 pytestmark = pytest.mark.anyio
@@ -243,10 +241,18 @@ async def test_the_stream_ending_without_a_result_is_a_failure(tmp_path: Path) -
     assert events[-1]["type"] == "result"
 
 
-def test_the_pooka_run_entry_point_is_what_the_supervisor_launches() -> None:
-    root = Path(__file__).parent.parent
-    scripts = tomllib.loads((root / "pyproject.toml").read_text())["project"]["scripts"]
-    assert scripts[DEFAULT_WORKER_COMMAND[0]] == "pooka.worker:main"
+def test_the_default_worker_command_resolves_under_the_minimal_environment() -> None:
+    done = subprocess.run(
+        list(WORKER_COMMAND),
+        input="nonsense",
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+        env={"PATH": PLAIN_PATH},
+    )
+
+    assert done.returncode == ExitCode.REFUSED
 
 
 def test_the_worker_process_refuses_a_bad_spec_without_a_model() -> None:
