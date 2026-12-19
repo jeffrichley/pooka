@@ -2,6 +2,7 @@
 
 from fastapi import FastAPI
 
+from pooka.core.workspace import get_workspace
 from pooka.startup import Health, ServerState
 
 
@@ -18,7 +19,9 @@ def create_app(state: ServerState) -> FastAPI:
 
     @web.get("/api/health")
     async def health() -> Health:
-        """Report up, migrated, and whether Runs are allowed. Needs no sign-in."""
-        return state.health()
+        """Report up, migrated, Runs and the auth mode. Needs no sign-in."""
+        async with state.db.begin() as session:
+            workspace = await get_workspace(session, state.workspace_id)
+        return state.health().model_copy(update={"auth_mode": workspace.auth_mode})
 
     return web

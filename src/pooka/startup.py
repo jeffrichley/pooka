@@ -26,7 +26,7 @@ from sqlalchemy import select
 
 from pooka.clock import Clock
 from pooka.config import Config
-from pooka.core.workspace import create_workspace
+from pooka.core.workspace import AuthMode, create_workspace
 from pooka.db.engine import Database
 from pooka.db.migrate import require_not_newer, upgrade
 from pooka.db.models import WorkspaceRow
@@ -103,6 +103,7 @@ class Health(BaseModel):
     up: bool
     migrated: bool
     runs: RunsStatus
+    auth_mode: AuthMode | None = None
 
 
 @dataclass
@@ -170,7 +171,7 @@ def _back_up(home: Home, clock: Clock) -> None:
         old.unlink()
 
 
-async def _ensure_workspace(
+async def ensure_workspace(
     db: Database, config: Config, new_id: Callable[[], str]
 ) -> str:
     """Return the install's Workspace id, creating the Workspace on the first start.
@@ -232,7 +233,7 @@ async def prepare(
         home=home,
         config=config,
         db=db,
-        workspace_id=await _ensure_workspace(db, config, new_id),
+        workspace_id=await ensure_workspace(db, config, new_id),
         lock=lock,
     )
     for preflight in preflights:

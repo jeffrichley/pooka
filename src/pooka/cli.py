@@ -8,6 +8,7 @@ from typing import Annotated
 import anyio
 import typer
 
+from pooka.cli_secret import auth_app, secret_app
 from pooka.clock import SystemClock
 from pooka.config import Config, ConfigError, detect_timezone, load_config
 from pooka.db.migrate import DatabaseNewerError
@@ -20,7 +21,10 @@ from pooka.startup import AlreadyServingError
 app = typer.Typer(
     help="A small team of AI agents you own.",
     no_args_is_help=True,
+    pretty_exceptions_show_locals=False,
 )
+app.add_typer(secret_app, name="secret")
+app.add_typer(auth_app, name="auth")
 
 
 def _show_version(show: bool) -> None:
