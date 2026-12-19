@@ -11,6 +11,7 @@ from sqlalchemy import (
     JSON,
     Boolean,
     CheckConstraint,
+    Float,
     ForeignKey,
     ForeignKeyConstraint,
     Integer,
@@ -161,3 +162,53 @@ class ScheduleRow(Base):
     run_at: Mapped[str | None] = mapped_column(String, nullable=True)
     skip_if_late: Mapped[bool] = mapped_column(Boolean, nullable=False)
     grace_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class RunRow(Base):
+    """One Run: its start, end and outcome, what it used, and where its transcript is.
+
+    A Run still going has no `ended_at` and no `outcome`. `wake_id` is the wake that
+    started it, once the scheduler exists; it is a plain column until the `wake` table
+    does. `transcript` is relative to the home.
+    """
+
+    __tablename__ = "run"
+    __table_args__ = (
+        UniqueConstraint("id", "workspace_id"),
+        ForeignKeyConstraint(
+            ["team_id", "workspace_id"], ["team.id", "team.workspace_id"]
+        ),
+        ForeignKeyConstraint(
+            ["agent_id", "workspace_id"], ["agent.id", "agent.workspace_id"]
+        ),
+        CheckConstraint(
+            "outcome IS NULL OR outcome IN "
+            "('succeeded', 'failed', 'capped', 'rate-limited', 'refused')",
+            name="outcome_known",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        String, ForeignKey("workspace.id"), nullable=False
+    )
+    team_id: Mapped[str] = mapped_column(String, nullable=False)
+    agent_id: Mapped[str] = mapped_column(String, nullable=False)
+    wake_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    started_at: Mapped[str] = mapped_column(String, nullable=False)
+    ended_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    outcome: Mapped[str | None] = mapped_column(String, nullable=True)
+    model: Mapped[str] = mapped_column(String, nullable=False)
+    turns: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    input_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    output_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cache_read_tokens: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cache_creation_tokens: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0
+    )
+    cost_usd: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    session_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    compactions: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    transcript: Mapped[str | None] = mapped_column(String, nullable=True)
+    rate_limit_reset_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    error: Mapped[str | None] = mapped_column(String, nullable=True)

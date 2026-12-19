@@ -1,11 +1,12 @@
 """The web API. JSON only until S2."""
 
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 
 from pooka.core.person import Person, SubjectRefusedError, sign_in
-from pooka.core.team import TeamSummary, list_teams
+from pooka.core.run import DEFAULT_LIST_LIMIT, Run, RunNotFoundError, get_run, list_runs
+from pooka.core.team import TeamNotFoundError, TeamSummary, list_teams
 from pooka.core.workspace import get_workspace
 from pooka.identity import Verifier, verifier_for
 from pooka.startup import Health, ServerState
@@ -56,4 +57,38 @@ def create_app(state: ServerState, verifier: Verifier | None = None) -> FastAPI:
         async with state.db.begin() as session:
             return await list_teams(session, person.workspace_id)
 
+    web.include_router(_runs_router(state, signed_in))
+
     return web
+
+
+def _runs_router(
+    state: ServerState,
+    signed_in: Any,  # noqa: ANN401 (an `Annotated[Person, Depends(...)]` alias)
+) -> APIRouter:
+    """The Run routes, which take the signed-in Person from `create_app`."""
+    router = APIRouter()
+
+    @router.get("/api/teams/{team}/runs")
+    async def team_runs(
+        team: str, person: signed_in, limit: int = DEFAULT_LIST_LIMIT
+    ) -> list[Run]:
+        """List a Team's Runs, newest first."""
+        try:
+            async with state.db.begin() as session:
+                return await list_runs(
+                    session, person.workspace_id, team=team, limit=limit
+                )
+        except TeamNotFoundError as error:
+            raise HTTPException(status_code=404, detail="no such Team") from error
+
+    @router.get("/api/runs/{run}")
+    async def one_run(run: str, person: signed_in) -> Run:
+        """Show one Run of the bound Workspace."""
+        try:
+            async with state.db.begin() as session:
+                return await get_run(session, person.workspace_id, run)
+        except RunNotFoundError as error:
+            raise HTTPException(status_code=404, detail="no such Run") from error
+
+    return router

@@ -1,6 +1,7 @@
 """The `pooka` command line."""
 
 import os
+from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated
@@ -11,10 +12,12 @@ import typer
 from pooka.cli_secret import auth_app, secret_app
 from pooka.clock import SystemClock
 from pooka.config import Config, ConfigError, detect_timezone, load_config
+from pooka.core.run import Run, RunNotFoundError
 from pooka.core.team import TeamExistsError, TeamNotFoundError
 from pooka.db.migrate import DatabaseNewerError
 from pooka.home import Home, resolve_home
 from pooka.init import HomeExistsError, init_home
+from pooka.install_runs import list_install_runs, show_install_run
 from pooka.install_teams import export_team_yaml, import_team_file
 from pooka.installs import (
     HostRegistry,
@@ -187,3 +190,76 @@ def team_export(
         typer.echo(document, nl=False)
     else:
         output.write_text(document)
+
+
+runs_app = typer.Typer(help="Runs: what each Agent did.", no_args_is_help=True)
+app.add_typer(runs_app, name="runs")
+
+
+def _when(value: datetime | None) -> str:
+    return "-" if value is None else value.strftime("%Y-%m-%d %H:%M:%S")
+
+
+@runs_app.command("list")
+def runs_list(
+    team: Annotated[
+        str | None, typer.Argument(help="Only this Team's Runs. Default: all.")
+    ] = None,
+    home: Annotated[Path | None, _HOME_OPTION] = None,
+    limit: Annotated[int, typer.Option(min=1, help="Show at most this many.")] = 50,
+) -> None:
+    """List Runs, newest first."""
+    installed = Home(resolve_home(home, os.environ, Path.home()))
+    try:
+        runs = anyio.run(list_install_runs, installed, team, limit)
+    except (TeamNotFoundError, NoInstallDatabaseError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    if not runs:
+        typer.echo("No Runs yet.")
+    for run in runs:
+        typer.echo(
+            f"{run.id}  {_when(run.started_at)}  {run.team}/{run.agent}  "
+            f"{run.outcome or 'running'}  ${run.cost_usd:.4f}"
+        )
+
+
+def _describe(run: Run) -> list[str]:
+    facts = {
+        "Run": run.id,
+        "Team": run.team,
+        "Agent": run.agent,
+        "Outcome": run.outcome or "running",
+        "Started": _when(run.started_at),
+        "Ended": _when(run.ended_at),
+        "Model": run.model,
+        "Turns": run.turns,
+        "Tokens": (
+            f"{run.input_tokens} in, {run.output_tokens} out, "
+            f"{run.cache_read_tokens} cache read, "
+            f"{run.cache_creation_tokens} cache write"
+        ),
+        "Cost (estimated)": f"${run.cost_usd:.4f}",
+        "Session": run.session_id or "-",
+        "Compactions": run.compactions,
+        "Transcript": run.transcript or "-",
+        "Wake": run.wake_id or "-",
+        "Rate limit lifts": _when(run.rate_limit_reset_at),
+        "Error": run.error or "-",
+    }
+    return [f"{name}: {value}" for name, value in facts.items()]
+
+
+@runs_app.command("show")
+def runs_show(
+    run: Annotated[str, typer.Argument(help="The Run's id.")],
+    home: Annotated[Path | None, _HOME_OPTION] = None,
+) -> None:
+    """Show one Run: outcome, usage, cost, session and transcript."""
+    installed = Home(resolve_home(home, os.environ, Path.home()))
+    try:
+        found = anyio.run(show_install_run, installed, run)
+    except (RunNotFoundError, NoInstallDatabaseError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    typer.echo("\n".join(_describe(found)))

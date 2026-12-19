@@ -64,6 +64,14 @@ _Avoid_: Job, cron job, command
 One wake of one **Agent**, or one **Chore**, from start to finish, with its transcript and cost.
 _Avoid_: Job, session, execution
 
+**Run supervisor**:
+The part of `pooka serve` that starts each **Run** as a **Run worker**, enforces its wall-clock cap, and records the **Run**'s outcome, usage, cost and transcript. It refuses to start a **Run** while the server's **Runs** are refused, and records nothing then.
+_Avoid_: Runner, executor
+
+**Run worker**:
+The `pooka-run` child process that carries out one **Run**: it reads the Run's spec on stdin, drives the model, and reports events on stdout and its outcome as its exit code. It is not an **Agent**.
+_Avoid_: Agent, job
+
 **Change**:
 A set of edits to a **Team**'s shape (its **Agents**, their instructions, **Tool packs** and **Schedules**, its **Lists**), applied as one; the **Lead** proposes it as a **Decision**, or the **Person** makes it directly.
 _Avoid_: Revision, patch, edit

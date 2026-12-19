@@ -13,14 +13,15 @@ from pooka.login import NoInstallDatabaseError
 from pooka.shape import ShapeError, dump_shape, load_shape
 
 
-def _require_served(home: Home) -> None:
+def require_served(home: Home) -> None:
+    """Refuse an install whose database `pooka serve` has not migrated yet."""
     if current_revision(home.db_file) != head_revision():
         message = f"{home.root} has no up-to-date database: run pooka serve first"
         raise NoInstallDatabaseError(message)
 
 
-async def _workspace_id(db: Database) -> str:
-    """The install's one Workspace (ADR 0004), which `pooka serve` creates."""
+async def install_workspace_id(db: Database) -> str:
+    """Find the install's one Workspace (ADR 0004), which `pooka serve` creates."""
     async with db.begin() as session:
         found = (await session.execute(select(WorkspaceRow.id))).scalars().first()
     if found is None:
@@ -50,10 +51,10 @@ async def import_team_file(home: Home, path: Path) -> Team:
         message = f"cannot read {path}: {error}"
         raise ShapeError(message) from error
     shape = load_shape(text)
-    _require_served(home)
+    require_served(home)
     db = Database(home.db_file)
     try:
-        workspace_id = await _workspace_id(db)
+        workspace_id = await install_workspace_id(db)
         async with db.begin() as session:
             return await import_team(session, workspace_id, shape, home.teams)
     finally:
@@ -74,10 +75,10 @@ async def export_team_yaml(home: Home, name: str) -> str:
         NoInstallDatabaseError: If the install has no migrated database.
         TeamNotFoundError: If there is no such Team.
     """
-    _require_served(home)
+    require_served(home)
     db = Database(home.db_file)
     try:
-        workspace_id = await _workspace_id(db)
+        workspace_id = await install_workspace_id(db)
         async with db.begin() as session:
             return dump_shape(await export_team(session, workspace_id, name))
     finally:
