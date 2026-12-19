@@ -138,6 +138,11 @@ class RunSpec(_Contract):
     proxy_url: str
     proxy_token: str = Field(repr=False)
     """The Run's placeholder token. The real credential never reaches the worker."""
+    started_at: datetime | None = None
+    """When the Run started, from the injected clock. A Run that has it is told the
+    time (the Agent may have no shell to read a clock)."""
+    timezone: str = "UTC"
+    """The Workspace's IANA timezone, in which `started_at` is told to the Agent."""
 
 
 class Usage(_Contract):

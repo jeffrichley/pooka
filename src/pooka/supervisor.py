@@ -28,6 +28,7 @@ from asyncio.subprocess import Process
 from collections import deque
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import IO, Protocol
 
@@ -234,7 +235,8 @@ class RunSupervisor:
             message = status.reason or "Runs are refused"
             raise RunsRefusedError(message)
         run_id = self._new_id()
-        spec, agent_id, team_id = await self._prepare(team, agent, run_id)
+        started_at = self._clock.now()
+        spec, agent_id, team_id = await self._prepare(team, agent, run_id, started_at)
         transcript = f"{self._home.runs.name}/{team}/{run_id}.jsonl"
         async with self._db.begin() as session:
             await create_run(
@@ -244,7 +246,7 @@ class RunSupervisor:
                 team_id=team_id,
                 agent_id=agent_id,
                 wake_id=wake_id,
-                started_at=self._clock.now(),
+                started_at=started_at,
                 model=spec.model,
                 transcript=transcript,
             )
@@ -286,13 +288,13 @@ class RunSupervisor:
         return None
 
     async def _prepare(
-        self, team: str, agent: str, run_id: str
+        self, team: str, agent: str, run_id: str, started_at: datetime
     ) -> tuple[RunSpec, str, str]:
         async with self._db.begin() as session:
             shape = await export_team(session, self._workspace_id, team)
             team_id = await find_team_id(session, self._workspace_id, team)
             assert team_id is not None  # export_team found the Team just above
-            auth_mode = (await require_workspace(session, self._workspace_id)).auth_mode
+            workspace = await require_workspace(session, self._workspace_id)
             member = next((a for a in shape.agents if a.name == agent), None)
             if member is None or member.id is None:
                 message = f"Team {team!r} has no Agent {agent!r}"
@@ -314,7 +316,7 @@ class RunSupervisor:
             runtime_dir=str(runtime),
             home_root=str(self._home.root),
             owner_home=str(Path.home()),
-            auth_mode=auth_mode,
+            auth_mode=workspace.auth_mode,
             allowed_tools=_tools_for(member),
             network_allowlist=member.network_allowlist,
             continuity=member.continuity,
@@ -323,6 +325,8 @@ class RunSupervisor:
             compaction_window=member.compaction_window,
             proxy_url=self._proxy_url,
             proxy_token=self._tokens.issue(run_id),
+            started_at=started_at,
+            timezone=workspace.timezone,
         )
         Path(temp_dir(spec)).mkdir(mode=_PRIVATE, parents=True, exist_ok=True)
         return spec, member.id, team_id

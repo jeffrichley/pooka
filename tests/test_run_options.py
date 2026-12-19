@@ -1,6 +1,7 @@
 """The options the worker derives from a RunSpec: confinement, tools, caps, resume."""
 
 import json
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -160,3 +161,17 @@ def test_the_instructions_are_the_system_prompt(spec):
     options = derive_options(spec)
     assert options.system_prompt == spec.instructions
     assert options.model == spec.model
+
+
+def test_a_run_is_told_when_it_started_in_the_workspace_timezone(tmp_path):
+    spec = make_spec(
+        tmp_path,
+        started_at=datetime(2026, 12, 19, 16, 55, tzinfo=UTC),
+        timezone="America/New_York",
+    )
+
+    prompt = derive_options(spec).system_prompt
+
+    assert (
+        prompt == f"It is now 2026-12-19 11:55 America/New_York.\n\n{spec.instructions}"
+    )

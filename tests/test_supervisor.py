@@ -2,7 +2,7 @@
 
 import asyncio
 from collections.abc import AsyncIterator
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -386,3 +386,21 @@ async def test_the_spec_names_the_home_the_owner_and_the_workspace_auth_mode(
     assert spec["home_root"] == str(server.home.root)
     assert spec["owner_home"] == str(Path.home())
     assert spec["auth_mode"] in {"api_key", "plan"}
+
+
+async def test_the_spec_carries_the_start_time_and_the_workspace_timezone(
+    home: Path, tmp_path: Path
+) -> None:
+    state = await seed_server(home, timezone="America/New_York")
+    clock = FakeClock(datetime(2026, 12, 19, 16, 55, tzinfo=UTC))
+    scenario = {**success(), "echo_spec": True}
+    try:
+        run = await supervisor_for(
+            state, play(tmp_path, **scenario), clock=clock
+        ).start("hello", "scribe")
+        spec = transcript_lines(state.home, run)[0]["data"]["spec"]
+    finally:
+        await state.close()
+
+    assert spec["started_at"] == "2026-12-19T16:55:00Z"
+    assert spec["timezone"] == "America/New_York"

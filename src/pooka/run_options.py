@@ -8,6 +8,7 @@ disk), in the shape the S0 spike found holds (ADR 0009, `docs/research/seatbelt.
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from typing import Any
 
 from pooka.home import Home
@@ -99,6 +100,14 @@ def _settings(spec: RunSpec) -> dict[str, Any]:
     }
 
 
+def _system_prompt(spec: RunSpec) -> str:
+    """The Agent's instructions, led by the time the Run started if the spec has it."""
+    if spec.started_at is None:
+        return spec.instructions
+    local = spec.started_at.astimezone(ZoneInfo(spec.timezone))
+    return f"It is now {local:%Y-%m-%d %H:%M} {spec.timezone}.\n\n{spec.instructions}"
+
+
 def derive_options(spec: RunSpec) -> RunOptions:
     """Work out the runtime options for one Run.
 
@@ -113,7 +122,7 @@ def derive_options(spec: RunSpec) -> RunOptions:
     return RunOptions(
         cwd=spec.cwd,
         model=spec.model,
-        system_prompt=spec.instructions,
+        system_prompt=_system_prompt(spec),
         settings=json.dumps(_settings(spec)),
         tools=list(spec.allowed_tools),
         disallowed_tools=[] if shell else [SHELL_TOOL],
