@@ -1,0 +1,66 @@
+import { render, screen } from "@testing-library/react";
+import { http, HttpResponse } from "msw";
+import { MemoryRouter } from "react-router";
+import { expect, test } from "vitest";
+import { App } from "./App";
+import type { components } from "./api/schema";
+import { server } from "./test/server";
+
+type Person = components["schemas"]["Person"];
+
+const person: Person = {
+  id: "p1",
+  workspace_id: "w1",
+  subject: "jeff@example.test",
+};
+
+function open(path = "/") {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+    </MemoryRouter>,
+  );
+}
+
+test("the app shows the signed-in Person", async () => {
+  server.use(http.get("*/api/me", () => HttpResponse.json(person)));
+
+  open();
+
+  expect(await screen.findByText(/jeff@example\.test/)).toBeVisible();
+});
+
+test.each([401, 403])(
+  "a %i from /api/me shows the signed-out screen",
+  async (status) => {
+    server.use(
+      http.get("*/api/me", () =>
+        HttpResponse.json({ detail: "no" }, { status }),
+      ),
+    );
+
+    open();
+
+    expect(
+      await screen.findByRole("heading", { name: "Signed out" }),
+    ).toBeVisible();
+  },
+);
+
+test("a server error shows that Pooka can't be reached, not signed out", async () => {
+  server.use(
+    http.get("*/api/me", () => new HttpResponse(null, { status: 500 })),
+  );
+
+  open();
+
+  expect(
+    await screen.findByRole("heading", { name: /can.t reach/i }),
+  ).toBeVisible();
+});
+
+test("an unknown path shows not found without asking who is signed in", () => {
+  open("/nowhere");
+
+  expect(screen.getByRole("heading", { name: "Not found" })).toBeVisible();
+});
