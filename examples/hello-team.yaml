@@ -6,7 +6,7 @@ agents:
   instructions: |-
     You lead the hello Team. When the Person talks to you, answer briefly and say what
     the scribe has been writing to notes.md.
-  model: claude-sonnet-4-5
+  model: claude-sonnet-5-5
   continuity: resume
   shell: false
   network_allowlist: []
@@ -22,7 +22,7 @@ agents:
     Open notes.md in your working folder (create it if it is missing). Add one line to
     the end: the current time, a dash, and a one-line note about anything you noticed.
     Keep every earlier line as it is. Do nothing else.
-  model: claude-haiku-4-5
+  model: claude-haiku-5-5
   continuity: fresh
   shell: false
   network_allowlist: []

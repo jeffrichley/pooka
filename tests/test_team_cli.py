@@ -114,6 +114,14 @@ def test_the_example_team_has_a_lead_and_a_scribe_that_wakes_every_five_minutes(
     assert scribe.shell is False
 
 
+def test_the_example_team_uses_the_current_models() -> None:
+    example = Path(__file__).parent.parent / "examples" / "hello-team.yaml"
+
+    lead, scribe = load_shape(example.read_text()).agents
+
+    assert (lead.model, scribe.model) == ("claude-sonnet-5-5", "claude-haiku-5-5")
+
+
 def test_export_to_a_file_can_be_imported_into_another_install(
     cli: CliRunner, served: Home, tmp_path: Path
 ) -> None:
