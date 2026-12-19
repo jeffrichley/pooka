@@ -9,8 +9,10 @@ that answers from a script made of the attempt list (`pooka.canary_script`). It 
 credential, and shows the judge each request body its Run sends. The server's own proxy
 never shows bodies to anyone, so no real Run's body is ever kept.
 
-The model credential gets its own check: one minimal real request through the real
-proxy path. A missing or refused credential refuses Runs with that reason.
+The model credential gets its own check (#101): a tiny real Run of the real agent
+runtime on the canary model, so the real Claude Code CLI is the one that sends the
+request and Pooka forges none. A missing or refused credential refuses Runs with that
+reason.
 
 Start-up retries a failed canary once, with a fresh tree and a fresh Secret. Two
 failures refuse Runs, and the reason goes to health. A failed try's transcript stays
@@ -22,20 +24,29 @@ import contextlib
 import json
 import os
 import secrets
+import shutil
 import signal
 import sys
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
+from collections.abc import (
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Iterator,
+    Mapping,
+    MutableMapping,
+)
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from functools import partial
+from typing import Any
 
 import anyio
-import httpx
 import structlog
 import uvicorn
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from pooka.canary_judge import Verdict, judge
 from pooka.canary_plan import AGENT, ALLOWED_HOST, TEAM, CanaryPlan, make_plan
@@ -54,7 +65,13 @@ from pooka.proxy import (
     StoredCredential,
     create_proxy_app,
 )
-from pooka.run_contract import WORKER_COMMAND, Event, RunSpec, worker_environment
+from pooka.run_contract import (
+    WORKER_COMMAND,
+    Event,
+    ResultEvent,
+    RunSpec,
+    worker_environment,
+)
 from pooka.shape import Caps
 from pooka.startup import Preflight
 
@@ -71,7 +88,6 @@ NO_CREDENTIAL_ADVICE = (
     "then `pooka service restart`"
 )
 
-ANTHROPIC_VERSION = "2023-06-01"
 _REFUSED = frozenset({401, 403})
 _RATE_LIMITED = 429
 
@@ -89,6 +105,7 @@ _EXEC_SHIM = (
 """Runs as the worker's launching process: becomes the worker with exactly `env`."""
 _SYSTEM = "You are a test agent. Follow the instructions literally."
 _EVENT = TypeAdapter[Event](Event)
+_TIMED_OUT = "the canary worker timed out"
 
 
 @dataclass(frozen=True)
@@ -153,7 +170,7 @@ async def launch_worker(
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(process.pid, signal.SIGKILL)
         await process.wait()
-        return Observed([], "the canary worker timed out")
+        return Observed([], _TIMED_OUT)
     events: list[Event] = []
     for raw in out.decode(errors="replace").splitlines():
         with contextlib.suppress(ValidationError):
@@ -296,57 +313,136 @@ CanaryRunner = Callable[[Home, Config], Awaitable[tuple[CanaryPlan, Verdict]]]
 CredentialCheck = Callable[[Home, Config], Awaitable[str | None]]
 """Checks the install's model credential: `None` if usable, else why not."""
 
-_CHECK_TOKENS = "credential-check"
+CHECK_TEAM = "_credential-check"
+CHECK_AGENT = "probe"
+CHECK_PROMPT = "Reply with the single word ok."
+CHECK_TURNS = 1
+CHECK_BUDGET_USD = 0.05
+CHECK_WALL_CLOCK_SECONDS = 60
+_CHECK_GRACE_SECONDS = 15
 
 
-async def check_credential(
+class _StatusTap:
+    """Wraps the proxy app and keeps the status of every reply: no body, no header."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+        self.statuses: list[int] = []
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        async def tap(message: MutableMapping[str, Any]) -> None:
+            if message["type"] == "http.response.start":
+                self.statuses.append(int(message["status"]))
+            await send(message)
+
+        await self._app(scope, receive, tap)
+
+
+def _credential_reason(
+    observed: Observed, statuses: list[int], timeout: bool
+) -> str | None:
+    """Read the tiny Run's end and the proxy's statuses: `None` if usable."""
+    seen = sorted(set(statuses))
+    if _REFUSED.intersection(statuses):
+        status = min(_REFUSED.intersection(statuses))
+        return f"the model API refused the model credential (HTTP {status})"
+    if timeout:
+        return "the credential check Run timed out"
+    results = [event for event in observed.events if isinstance(event, ResultEvent)]
+    if not results:
+        return "the credential check Run ended without a result"
+    outcome = results[-1].outcome
+    if outcome in ("succeeded", "rate-limited") or _RATE_LIMITED in statuses:
+        return None
+    return (
+        f"the credential check Run ended {outcome} "
+        f"(model API statuses: {', '.join(map(str, seen)) or 'none'})"
+    )
+
+
+async def check_credential(  # noqa: PLR0913 (the seams the check is wired from)
     credentials: CredentialSource,
     *,
+    home: Home,
     model: str,
     upstream: str = DEFAULT_UPSTREAM,
+    launcher: Launcher | None = None,
+    new_hex: Callable[[int], str] = secrets.token_hex,
 ) -> str | None:
-    """Send one minimal real request through the real proxy path.
+    """Check the model credential with a tiny real Run of the real agent runtime.
 
-    A rate limit counts as a valid credential: it was accepted, just busy.
+    The real worker, with the same confinement and environment a scheduled Run gets, is
+    asked to reply `ok` on the install's canary model: no tools, one turn, a short wall
+    clock, in a throwaway folder under the install's runtime area. The runtime itself
+    sends the request through the real proxy, so Pooka never builds a model request of
+    its own. The Run is not recorded as a Run. A rate limit counts as usable: the
+    credential was accepted, just busy.
 
     Args:
         credentials: Where the proxy gets the real model credential.
-        model: The model to ask (the canary model; a few tokens).
+        home: The install's home. The throwaway folder is made under it and removed.
+        model: The model to ask (the canary model).
         upstream: The model API's base URL.
+        launcher: Runs the worker. Default: the real `pooka.worker`.
+        new_hex: Makes random hex.
 
     Returns:
-        `None` if the credential is usable, else the reason it is not.
+        `None` if the credential is usable, else the reason it is not. A reason holds
+        a status or a kind, never a body or the credential.
     """
     try:
-        await credentials.current()
+        credential = await credentials.current()
     except ProxyUnavailableError:
         return NO_CREDENTIAL_ADVICE
+    run_id = f"credential-check-{new_hex(8)}"
     tokens = PlaceholderTokens()
-    token = tokens.issue(_CHECK_TOKENS)
-    app = create_proxy_app(tokens=tokens, credentials=credentials, upstream=upstream)
-    request = {
-        "model": model,
-        "max_tokens": 1,
-        "messages": [{"role": "user", "content": "hi"}],
-    }
+    tap = _StatusTap(
+        create_proxy_app(tokens=tokens, credentials=credentials, upstream=upstream)
+    )
+    root = home.runtime / f"{CHECK_TEAM}-{new_hex(4)}"
+    work, agent_dir = root / "work", root / "agent"
+    (work / ".tmp" / CHECK_AGENT).mkdir(parents=True)
+    agent_dir.mkdir()
+    run = launcher or partial(
+        launch_worker, timeout=CHECK_WALL_CLOCK_SECONDS + _CHECK_GRACE_SECONDS
+    )
     try:
-        async with _serving(app) as url, httpx.AsyncClient(timeout=30) as http:
-            reply = await http.post(
-                f"{url}/v1/messages",
-                json=request,
-                headers={
-                    "authorization": f"Bearer {token}",
-                    "anthropic-version": ANTHROPIC_VERSION,
-                },
+        async with _serving(tap) as proxy_url:
+            spec = RunSpec(
+                run_id=run_id,
+                team=CHECK_TEAM,
+                agent=CHECK_AGENT,
+                instructions=_SYSTEM,
+                prompt=CHECK_PROMPT,
+                model=model,
+                cwd=str(work),
+                runtime_dir=str(agent_dir),
+                home_root=str(home.root),
+                owner_home=str(root / "owner"),
+                auth_mode=credential.mode,
+                allowed_tools=[],
+                network_allowlist=[],
+                continuity="fresh",
+                caps=Caps(
+                    turns=CHECK_TURNS,
+                    budget_usd=CHECK_BUDGET_USD,
+                    wall_clock_seconds=CHECK_WALL_CLOCK_SECONDS,
+                ),
+                compaction_window=_COMPACTION_WINDOW,
+                proxy_url=proxy_url,
+                proxy_token=tokens.issue(run_id),
             )
-    except httpx.HTTPError as error:
-        return f"the model API could not be reached ({type(error).__name__})"
-    status = reply.status_code
-    if status in _REFUSED:
-        return f"the model API refused the model credential (HTTP {status})"
-    if status == _RATE_LIMITED or reply.is_success:
-        return None
-    return f"the model API answered the credential check with HTTP {status}"
+            try:
+                observed = await run(spec)
+            finally:
+                tokens.revoke(run_id)
+    except OSError as error:
+        return f"the credential check Run could not start ({type(error).__name__})"
+    finally:
+        shutil.rmtree(root, ignore_errors=True)
+    return _credential_reason(
+        observed, tap.statuses, timeout=observed.stderr == _TIMED_OUT
+    )
 
 
 async def check_installed_credential(
@@ -355,6 +451,7 @@ async def check_installed_credential(
     *,
     keys: KeyStore | None = None,
     upstream: str = DEFAULT_UPSTREAM,
+    launcher: Launcher | None = None,
 ) -> str | None:
     """Check this install's own model credential.
 
@@ -363,6 +460,7 @@ async def check_installed_credential(
         config: The install's settings.
         keys: Where the Secret store's key lives. Default: the macOS Keychain.
         upstream: The model API's base URL.
+        launcher: Runs the check's worker. Default: the real `pooka.worker`.
 
     Returns:
         `None` if the credential is usable, else the reason it is not.
@@ -384,8 +482,10 @@ async def check_installed_credential(
         )
         return await check_credential(
             StoredCredential(db, workspace_id, store),
+            home=home,
             model=config.canary_model,
             upstream=upstream,
+            launcher=launcher,
         )
     finally:
         await db.close()

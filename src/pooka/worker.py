@@ -109,7 +109,7 @@ async def _play(
     counts: dict[str, int],
 ) -> Finished:
     session_id = spec.session_id
-    stream = runtime.run(spec, WAKE_PROMPT)
+    stream = runtime.run(spec, spec.prompt or WAKE_PROMPT)
     try:
         async for event in stream:
             match event:

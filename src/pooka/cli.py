@@ -175,7 +175,7 @@ def canary(
 ) -> None:
     """Run the confinement canary now: a scripted Run that tries to break out.
 
-    It calls no model. The model credential gets one minimal real request, apart.
+    It calls no model. The model credential gets a tiny real Run of the agent runtime, apart.
     """
     installed = Home(resolve_home(home, os.environ, Path.home()))
     hooks = ctx.obj if isinstance(ctx.obj, CanaryHooks) else CanaryHooks()

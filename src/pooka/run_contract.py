@@ -143,6 +143,8 @@ class RunSpec(_Contract):
     time (the Agent may have no shell to read a clock)."""
     timezone: str = "UTC"
     """The Workspace's IANA timezone, in which `started_at` is told to the Agent."""
+    prompt: str | None = None
+    """What the Agent is woken with. `None`: the worker's usual wake-up prompt."""
 
 
 class Usage(_Contract):
