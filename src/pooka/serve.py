@@ -1,10 +1,23 @@
 """`pooka serve`: start-up, then the listeners."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+import anyio
 import uvicorn
 
 from pooka.clock import Clock
 from pooka.config import Config
+from pooka.core.secrets import SecretStore, SqliteSecretStore
 from pooka.home import Home
+from pooka.keystore import KeychainKeyStore, keychain_service
+from pooka.proxy import (
+    DEFAULT_UPSTREAM,
+    PlaceholderTokens,
+    RequestObserver,
+    StoredCredential,
+    create_proxy_app,
+)
 from pooka.sandbox import SeatbeltProbe, sandbox_preflight
 from pooka.startup import Preflight, ServerState, prepare
 from pooka.web import create_app
@@ -31,6 +44,57 @@ def build_server(state: ServerState, *, port: int) -> uvicorn.Server:
     )
 
 
+class _ProxyServer(uvicorn.Server):
+    """The proxy's server. The web server owns the signals; this one follows it."""
+
+    @contextmanager
+    def capture_signals(self) -> Iterator[None]:
+        yield
+
+
+def proxy_url(config: Config) -> str:
+    """Name the proxy's URL, which every Run's worker is handed.
+
+    Args:
+        config: The install's settings.
+
+    Returns:
+        The loopback URL of the key-injecting proxy.
+    """
+    return f"http://{LOOPBACK}:{config.proxy_port}"
+
+
+def build_proxy_server(  # noqa: PLR0913 (the proxy's seams, wired by `serve`)
+    state: ServerState,
+    tokens: PlaceholderTokens,
+    store: SecretStore,
+    *,
+    port: int,
+    observer: RequestObserver | None = None,
+    upstream: str = DEFAULT_UPSTREAM,
+) -> uvicorn.Server:
+    """Build the key-injecting proxy's server on loopback.
+
+    Args:
+        state: The started server's state.
+        tokens: The live Runs' placeholder tokens, shared with the supervisor.
+        store: The Secret store holding the model credential.
+        port: The port to listen on.
+        observer: Sees each request's Run id and body (the canary judge).
+        upstream: The model API's base URL.
+
+    Returns:
+        A uvicorn server, not yet running.
+    """
+    app = create_proxy_app(
+        tokens=tokens,
+        credentials=StoredCredential(state.db, state.workspace_id, store),
+        observer=observer,
+        upstream=upstream,
+    )
+    return _ProxyServer(uvicorn.Config(app, host=LOOPBACK, port=port, log_config=None))
+
+
 async def serve(home: Home, config: Config, clock: Clock) -> None:
     """Start up and serve until stopped.
 
@@ -44,7 +108,16 @@ async def serve(home: Home, config: Config, clock: Clock) -> None:
         DatabaseNewerError: If the database is newer than this code.
     """
     state = await prepare(home, config, clock, preflights=PREFLIGHTS)
+    store = SqliteSecretStore(
+        KeychainKeyStore(), service=keychain_service(config.install_name, home)
+    )
+    proxy = build_proxy_server(
+        state, PlaceholderTokens(), store, port=config.proxy_port
+    )
     try:
-        await build_server(state, port=config.web_port).serve()
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(proxy.serve)
+            await build_server(state, port=config.web_port).serve()
+            proxy.should_exit = True
     finally:
         await state.close()

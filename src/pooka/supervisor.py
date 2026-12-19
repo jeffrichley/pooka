@@ -38,6 +38,7 @@ from sqlalchemy import select
 from pooka.clock import Clock
 from pooka.core.run import Run, create_run, finish_run, get_run, last_session_id
 from pooka.core.team import export_team
+from pooka.core.workspace import get_workspace
 from pooka.db.engine import Database
 from pooka.db.models import TeamRow
 from pooka.home import Home
@@ -297,6 +298,7 @@ class RunSupervisor:
                     )
                 )
             ).scalar_one()
+            auth_mode = (await get_workspace(session, self._workspace_id)).auth_mode
             member = next((a for a in shape.agents if a.name == agent), None)
             if member is None or member.id is None:
                 message = f"Team {team!r} has no Agent {agent!r}"
@@ -316,6 +318,9 @@ class RunSupervisor:
             model=member.model,
             cwd=str(self._home.teams / team),
             runtime_dir=str(runtime),
+            home_root=str(self._home.root),
+            owner_home=str(Path.home()),
+            auth_mode=auth_mode,
             allowed_tools=_tools_for(member),
             network_allowlist=member.network_allowlist,
             continuity=member.continuity,

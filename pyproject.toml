@@ -9,9 +9,11 @@ dependencies = [
     "aiosqlite>=0.21",
     "alembic>=1.16",
     "anyio>=4.9",
+    "claude-agent-sdk==0.2.199",
     "croniter>=8.0.0",
     "cryptography>=51.0.1",
     "fastapi>=0.115",
+    "httpx>=0.28",
     "pydantic>=2.11",
     "pyyaml>=6.0.5",
     "rich>=14.0",
@@ -24,11 +26,11 @@ dependencies = [
 
 [project.scripts]
 pooka = "pooka.cli:app"
+pooka-run = "pooka.worker:main"
 
 [dependency-groups]
 dev = [
     "commitizen>=4.18.0",
-    "httpx>=0.28",
     "hypothesis>=6.177.1",
     "mypy>=2.3.0",
     "pre-commit>=4.0",

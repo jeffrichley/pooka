@@ -132,6 +132,14 @@ _Avoid_: Password, key, token
 How a **Workspace**'s Runs reach the model: with a Console API key (`api_key`) or with the Person's Max plan token (`plan`). The model credential is a **Secret**, kept encrypted with a key held in the host's Keychain.
 _Avoid_: Login mode, credential type
 
+**Proxy**:
+The local server inside `pooka serve` that a **Run** reaches the model through. The Run holds only a **placeholder token**; the proxy swaps it for the model credential, a **Secret**, so no Run ever holds a real credential.
+_Avoid_: Gateway, relay
+
+**Placeholder token**:
+A random token issued to one **Run** and valid only while it lives. It is how the **proxy** knows which Run a request is from, and is worthless anywhere else.
+_Avoid_: Run key, API key
+
 **Connection**:
 A **Tool pack**'s link to an outside account for a **Workspace**, made of **Secrets** and settings, with a test that says whether it works; every **Team** granted that **Tool pack** shares it.
 _Avoid_: Integration, check, link

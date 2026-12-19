@@ -40,6 +40,10 @@ from pooka.shape import Caps, Continuity
 Outcome = Literal["succeeded", "failed", "capped", "rate-limited", "refused"]
 """How a Run ended. A Run still going has no outcome."""
 
+AuthMode = Literal["api_key", "plan"]
+"""How the Workspace pays for the model. Same values as `core.workspace.AuthMode`; the
+worker must not import the database layer, so the contract spells them itself."""
+
 WORKER_ENV_VARS = (
     "PATH",
     "HOME",
@@ -103,6 +107,13 @@ class RunSpec(_Contract):
     """The Team's directory: the working directory, and the only place it writes."""
     runtime_dir: str
     """The Agent's runtime folder, which becomes `CLAUDE_CONFIG_DIR`."""
+    home_root: str
+    """The Pooka home. Everything under it but `cwd` is out of the worker's reach."""
+    owner_home: str
+    """The owner's own home folder, whose credential folders are denied. The worker's
+    `HOME` is the runtime folder, so it cannot find this itself."""
+    auth_mode: AuthMode
+    """A budget cap applies only on `api_key`; a plan login has none."""
     allowed_tools: list[str]
     network_allowlist: list[str]
     continuity: Continuity
