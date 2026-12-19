@@ -156,3 +156,7 @@ def test_detect_timezone_falls_back_to_utc(monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setattr("pooka.config.os.path.realpath", lambda _path: "/etc/localtime")
 
     assert detect_timezone() == "UTC"
+
+
+def test_the_canary_model_defaults_to_haiku_5_5() -> None:
+    assert Config.defaults(dev=False, timezone="UTC").canary_model == "claude-haiku-5-5"

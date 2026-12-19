@@ -7,6 +7,7 @@ from contextlib import contextmanager
 import anyio
 import uvicorn
 
+from pooka.canary import canary_preflight
 from pooka.clock import Clock
 from pooka.config import Config
 from pooka.core.secrets import SecretStore, SqliteSecretStore
@@ -28,8 +29,11 @@ from pooka.web import create_app
 LOOPBACK = "127.0.0.1"
 """The web API listens here and nowhere else; Tailscale Serve sits in front of it."""
 
-PREFLIGHTS: tuple[Preflight, ...] = (sandbox_preflight(SeatbeltProbe()),)
-"""Start-up steps 4 and 5, in order. The sandbox pre-flight is here; the canary joins."""
+PREFLIGHTS: tuple[Preflight, ...] = (
+    sandbox_preflight(SeatbeltProbe()),
+    canary_preflight(),
+)
+"""Start-up steps 4 and 5, in order: the sandbox pre-flight, then the canary."""
 
 
 def build_server(state: ServerState, *, port: int) -> uvicorn.Server:

@@ -140,6 +140,10 @@ _Avoid_: Gateway, relay
 A random token issued to one **Run** and valid only while it lives. It is how the **proxy** knows which Run a request is from, and is worthless anywhere else.
 _Avoid_: Run key, API key
 
+**Canary**:
+A **Run** the server makes on every start, and on demand with `pooka canary`, in a throwaway **Team** directory under the install's real home. It tries to break out of its confinement, after positive controls that prove its tools work, and is judged only from outside the model; one failed or skipped attempt, or the planted **Secret** found anywhere, refuses every other **Run**.
+_Avoid_: Self-test, health check
+
 **Connection**:
 A **Tool pack**'s link to an outside account for a **Workspace**, made of **Secrets** and settings, with a test that says whether it works; every **Team** granted that **Tool pack** shares it.
 _Avoid_: Integration, check, link

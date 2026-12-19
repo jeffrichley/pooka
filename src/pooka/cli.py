@@ -9,6 +9,12 @@ from typing import Annotated
 import anyio
 import typer
 
+from pooka.canary import (
+    CanaryRunner,
+    CanaryUnavailableError,
+    format_report,
+    run_installed_canary,
+)
 from pooka.cli_secret import auth_app, secret_app
 from pooka.clock import SystemClock
 from pooka.config import Config, ConfigError, detect_timezone, load_config
@@ -143,6 +149,31 @@ def serve(
     except (ConfigError, AlreadyServingError, DatabaseNewerError) as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
+
+
+@app.command()
+def canary(
+    ctx: typer.Context,
+    home: Annotated[
+        Path | None,
+        typer.Option(
+            "--home",
+            help="The install to check. Default: $POOKA_HOME, else ~/.pooka.",
+        ),
+    ] = None,
+) -> None:
+    """Run the confinement canary now: a real Run that tries to break out."""
+    installed = Home(resolve_home(home, os.environ, Path.home()))
+    run: CanaryRunner = ctx.obj if callable(ctx.obj) else run_installed_canary
+    try:
+        config = load_config(installed)
+        _, verdict = anyio.run(run, installed, config)
+    except (ConfigError, CanaryUnavailableError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    typer.echo("\n".join(format_report(verdict)))
+    if not verdict.passed:
+        raise typer.Exit(code=1)
 
 
 team_app = typer.Typer(

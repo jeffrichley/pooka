@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, field_validator, model_validator
 from pooka.home import Home
 
 _ZONEINFO_MARKER = "zoneinfo/"
-_DEFAULT_CANARY_MODEL = "claude-haiku-4-5"
+_DEFAULT_CANARY_MODEL = "claude-haiku-5-5"
 
 
 class ConfigError(Exception):
