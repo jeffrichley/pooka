@@ -5,7 +5,15 @@ composite on `(id, workspace_id)` so the database itself refuses a link across
 Workspaces (ADR 0004), and every constraint is named, so migrations are stable.
 """
 
-from sqlalchemy import CheckConstraint, ForeignKey, MetaData, String, UniqueConstraint
+from sqlalchemy import (
+    CheckConstraint,
+    ForeignKey,
+    ForeignKeyConstraint,
+    LargeBinary,
+    MetaData,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 NAMING_CONVENTION = {
@@ -34,6 +42,17 @@ class WorkspaceRow(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     auth_mode: Mapped[str] = mapped_column(String)
     timezone: Mapped[str] = mapped_column(String)
+
+
+class SecretRow(Base):
+    """One Secret: its name and its ciphertext, never the plaintext."""
+
+    __tablename__ = "secret"
+    __table_args__ = (ForeignKeyConstraint(["workspace_id"], ["workspace.id"]),)
+
+    workspace_id: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str] = mapped_column(String, primary_key=True)
+    ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class PersonRow(Base):
