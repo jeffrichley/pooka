@@ -5,6 +5,7 @@ from datetime import datetime
 from importlib.metadata import version
 from pathlib import Path
 from typing import Annotated
+from zoneinfo import ZoneInfo
 
 import anyio
 import typer
@@ -23,7 +24,7 @@ from pooka.core.team import TeamExistsError, TeamNotFoundError
 from pooka.db.migrate import DatabaseNewerError
 from pooka.home import Home, resolve_home
 from pooka.init import HomeExistsError, init_home
-from pooka.install_runs import list_install_runs, show_install_run
+from pooka.install_runs import install_timezone, list_install_runs, show_install_run
 from pooka.install_teams import export_team_yaml, import_team_file
 from pooka.installs import (
     HostRegistry,
@@ -227,8 +228,10 @@ runs_app = typer.Typer(help="Runs: what each Agent did.", no_args_is_help=True)
 app.add_typer(runs_app, name="runs")
 
 
-def _when(value: datetime | None) -> str:
-    return "-" if value is None else value.strftime("%Y-%m-%d %H:%M:%S")
+def _when(value: datetime | None, timezone: ZoneInfo) -> str:
+    if value is None:
+        return "-"
+    return f"{value.astimezone(timezone):%Y-%m-%d %H:%M:%S} {timezone.key}"
 
 
 @runs_app.command("list")
@@ -243,6 +246,7 @@ def runs_list(
     installed = Home(resolve_home(home, os.environ, Path.home()))
     try:
         runs = anyio.run(list_install_runs, installed, team, limit)
+        zone = anyio.run(install_timezone, installed)
     except (TeamNotFoundError, NoInstallDatabaseError) as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
@@ -250,19 +254,19 @@ def runs_list(
         typer.echo("No Runs yet.")
     for run in runs:
         typer.echo(
-            f"{run.id}  {_when(run.started_at)}  {run.team}/{run.agent}  "
+            f"{run.id}  {_when(run.started_at, zone)}  {run.team}/{run.agent}  "
             f"{run.outcome or 'running'}  ${run.cost_usd:.4f}"
         )
 
 
-def _describe(run: Run) -> list[str]:
+def _describe(run: Run, zone: ZoneInfo) -> list[str]:
     facts = {
         "Run": run.id,
         "Team": run.team,
         "Agent": run.agent,
         "Outcome": run.outcome or "running",
-        "Started": _when(run.started_at),
-        "Ended": _when(run.ended_at),
+        "Started": _when(run.started_at, zone),
+        "Ended": _when(run.ended_at, zone),
         "Model": run.model,
         "Turns": run.turns,
         "Tokens": (
@@ -275,7 +279,7 @@ def _describe(run: Run) -> list[str]:
         "Compactions": run.compactions,
         "Transcript": run.transcript or "-",
         "Wake": run.wake_id or "-",
-        "Rate limit lifts": _when(run.rate_limit_reset_at),
+        "Rate limit lifts": _when(run.rate_limit_reset_at, zone),
         "Error": run.error or "-",
     }
     return [f"{name}: {value}" for name, value in facts.items()]
@@ -290,7 +294,8 @@ def runs_show(
     installed = Home(resolve_home(home, os.environ, Path.home()))
     try:
         found = anyio.run(show_install_run, installed, run)
+        zone = anyio.run(install_timezone, installed)
     except (RunNotFoundError, NoInstallDatabaseError) as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
-    typer.echo("\n".join(_describe(found)))
+    typer.echo("\n".join(_describe(found, zone)))

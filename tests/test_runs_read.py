@@ -174,6 +174,25 @@ async def test_runs_show_prints_the_record(
         assert fact in output
 
 
+async def test_cli_times_are_in_the_workspace_timezone_and_name_the_zone(
+    home: Path, tmp_path: Path, cli: CliRunner
+) -> None:
+    state = await seed_server(home, timezone="America/New_York")
+    try:
+        # FakeClock starts at 2026-12-18 07:00 UTC, which is 02:00 in New York.
+        run = await supervisor_for(state, play(tmp_path, **success())).start(
+            "hello", "scribe"
+        )
+        _, listed = await invoke(cli, state, "list")
+        _, shown = await invoke(cli, state, "show", run.id)
+    finally:
+        await state.close()
+
+    assert "2026-12-18 02:00:00 America/New_York" in listed
+    assert "Started: 2026-12-18 02:00:00 America/New_York" in shown
+    assert "07:00" not in listed + shown
+
+
 async def test_the_cli_refuses_an_unknown_run_team_or_foreign_run(
     server: ServerState, tmp_path: Path, cli: CliRunner
 ) -> None:
