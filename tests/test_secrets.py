@@ -123,7 +123,7 @@ async def test_a_secret_under_another_key_is_unreadable_and_says_nothing_of_it(
     assert PLAINTEXT not in str(raised.value)
 
 
-def test_two_installs_use_different_keychain_service_names(tmp_path_factory) -> None:  # type: ignore[no-untyped-def]
+def test_two_installs_use_different_keychain_service_names(tmp_path_factory) -> None:  # type: ignore[no-untyped-def]  # pytest's tmp_path_factory type is private
     one = Home(tmp_path_factory.mktemp("one"))
     two = Home(tmp_path_factory.mktemp("two"))
 
@@ -165,4 +165,4 @@ def test_a_failing_keychain_is_a_key_store_error() -> None:
         return CompletedProcess([], 1, "", "boom")
 
     with pytest.raises(KeyStoreError):
-        KeychainKeyStore(broken).get_or_create("svc")  # type: ignore[arg-type]
+        KeychainKeyStore(broken).get_or_create("svc")  # type: ignore[arg-type]  # a broken runner double, to check the Keychain error

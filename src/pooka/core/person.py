@@ -94,4 +94,4 @@ async def unbind_person(session: AsyncSession, workspace_id: str) -> bool:
     result = await session.execute(
         delete(PersonRow).where(PersonRow.workspace_id == workspace_id)
     )
-    return bool(result.rowcount)  # type: ignore[attr-defined]
+    return bool(result.rowcount)  # type: ignore[attr-defined]  # a DML statement gives a CursorResult, which has rowcount

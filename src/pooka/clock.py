@@ -23,4 +23,4 @@ class SystemClock:
     def now(self) -> datetime:
         """Return the current time as an aware UTC datetime."""
         # The one place that reads the system clock: every other module is handed a Clock.
-        return datetime.now(UTC)  # noqa: TID251
+        return datetime.now(UTC)  # noqa: TID251 (the one place that reads the system clock)

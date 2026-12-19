@@ -117,7 +117,7 @@ async def test_an_unknown_workspace_is_refused(db: Database) -> None:
 async def test_an_unknown_auth_mode_is_refused_by_the_database(db: Database) -> None:
     from sqlalchemy.exc import IntegrityError
 
-    bad: AuthMode = "nope"  # type: ignore[assignment]
+    bad: AuthMode = "nope"  # type: ignore[assignment]  # an unknown mode, to check it is refused
     with pytest.raises(IntegrityError):
         async with db.begin() as session:
             await create_workspace(

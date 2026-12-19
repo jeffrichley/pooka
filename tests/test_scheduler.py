@@ -451,7 +451,7 @@ async def crash(scheduler: Scheduler) -> None:
     """Simulate the server dying: its tasks vanish and settle nothing."""
     for task in list(scheduler._tasks):  # noqa: SLF001 (stands in for a killed process)
         task.cancel()
-    await asyncio.gather(*scheduler._tasks, return_exceptions=True)  # noqa: SLF001
+    await asyncio.gather(*scheduler._tasks, return_exceptions=True)  # noqa: SLF001 (the test waits on the scheduler's in-flight Runs, which it does not expose)
 
 
 async def test_after_a_crash_the_open_run_is_interrupted_and_its_wake_redelivered_once(

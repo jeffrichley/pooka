@@ -178,7 +178,7 @@ class _QuietServer(uvicorn.Server):
 @asynccontextmanager
 async def _serving(app: object) -> AsyncIterator[str]:
     server = _QuietServer(
-        uvicorn.Config(app, host=LOOPBACK, port=0, log_config=None)  # type: ignore[arg-type]
+        uvicorn.Config(app, host=LOOPBACK, port=0, log_config=None)  # type: ignore[arg-type]  # the app is any ASGI callable; uvicorn types it narrowly
     )
     async with anyio.create_task_group() as tasks:
         tasks.start_soon(server.serve)

@@ -7,6 +7,7 @@ import httpx
 import pytest
 import structlog
 import structlog.testing
+from click.testing import Result
 from sqlalchemy import select
 from typer.testing import CliRunner
 
@@ -19,7 +20,7 @@ from pooka.core.secrets import SqliteSecretStore
 from pooka.db.engine import Database
 from pooka.db.models import WorkspaceRow
 from pooka.home import Home
-from pooka.keystore import KeyStoreError, keychain_service
+from pooka.keystore import KeyStore, KeyStoreError, keychain_service
 from pooka.startup import prepare
 from pooka.web import create_app
 
@@ -39,13 +40,13 @@ def install(cli: CliRunner, home: Path) -> Home:
 
 
 def set_secret(
-    cli: CliRunner, install: Home, keys: object, value: str = PLAINTEXT
-) -> object:
+    cli: CliRunner, install: Home, keys: KeyStore, value: str = PLAINTEXT
+) -> Result:
     return cli.invoke(
         app,
         ["secret", "set", "model-credential", "--home", str(install.root)],
         input=value + "\n",
-        obj=Services(key_store=keys),  # type: ignore[arg-type]
+        obj=Services(key_store=keys),
     )
 
 
@@ -69,7 +70,7 @@ def test_a_secret_set_on_the_cli_is_read_back_through_the_core(
         finally:
             await db.close()
 
-    assert result.exit_code == 0  # type: ignore[attr-defined]
+    assert result.exit_code == 0
     assert anyio.run(read) == PLAINTEXT
 
 
@@ -77,7 +78,7 @@ def test_secret_set_prints_nothing_of_the_value(cli: CliRunner, install: Home) -
     with structlog.testing.capture_logs() as logs:
         result = set_secret(cli, install, MemoryKeyStore())
 
-    assert PLAINTEXT not in result.output  # type: ignore[attr-defined]
+    assert PLAINTEXT not in result.output
     assert PLAINTEXT not in repr(logs)
 
 
@@ -90,8 +91,8 @@ def test_the_value_is_not_in_the_database_file(cli: CliRunner, install: Home) ->
 def test_an_error_does_not_show_the_value(cli: CliRunner, install: Home) -> None:
     result = set_secret(cli, install, BrokenKeyStore())
 
-    assert result.exit_code == 1  # type: ignore[attr-defined]
-    assert PLAINTEXT not in result.output  # type: ignore[attr-defined]
+    assert result.exit_code == 1
+    assert PLAINTEXT not in result.output
 
 
 def test_an_unexpected_crash_does_not_dump_the_value(
@@ -104,15 +105,15 @@ def test_an_unexpected_crash_does_not_dump_the_value(
 
     result = set_secret(cli, install, Crashing())
 
-    assert result.exit_code != 0  # type: ignore[attr-defined]
-    assert PLAINTEXT not in result.output  # type: ignore[attr-defined]
-    assert PLAINTEXT not in repr(result.exception)  # type: ignore[attr-defined]
+    assert result.exit_code != 0
+    assert PLAINTEXT not in result.output
+    assert PLAINTEXT not in repr(result.exception)
 
 
 def test_an_empty_stdin_is_refused(cli: CliRunner, install: Home) -> None:
     result = set_secret(cli, install, MemoryKeyStore(), value="")
 
-    assert result.exit_code == 1  # type: ignore[attr-defined]
+    assert result.exit_code == 1
 
 
 def test_secret_set_refuses_a_home_with_no_install(cli: CliRunner, home: Path) -> None:
@@ -149,7 +150,7 @@ def test_the_auth_mode_persists_and_health_shows_it(
                 transport=httpx.ASGITransport(app=create_app(state)),
                 base_url="http://test",
             ) as http:
-                return (await http.get("/api/health")).json()  # type: ignore[no-any-return]
+                return (await http.get("/api/health")).json()  # type: ignore[no-any-return]  # httpx's json() is Any
         finally:
             await state.close()
 

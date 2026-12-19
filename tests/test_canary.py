@@ -3,10 +3,9 @@
 import json
 import os
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from itertools import count
 from pathlib import Path
-from typing import Any
 
 import httpx
 import pytest
@@ -28,13 +27,15 @@ from pooka.canary import (
     run_canary,
     run_installed_canary,
 )
-from pooka.canary_judge import Verdict
-from pooka.canary_plan import CanaryPlan
+from pooka.canary_judge import AttemptResult, Verdict, judge
+from pooka.canary_plan import CanaryPlan, make_plan
 from pooka.cli import app
 from pooka.config import Config
 from pooka.core.secrets import SqliteSecretStore
+from pooka.db.migrate import upgrade
 from pooka.home import Home
 from pooka.init import init_home
+from pooka.keystore import keychain_service
 from pooka.proxy import MODEL_CREDENTIAL, Credential, ProxyUnavailableError
 from pooka.run_contract import RunSpec
 from pooka.run_options import derive_options
@@ -64,13 +65,12 @@ async def upstream() -> AsyncIterator[tuple[FakeUpstream, str]]:
         yield fake, url
 
 
-def hex_ticks() -> Any:  # noqa: ANN401
+def hex_ticks() -> Callable[[int], str]:
     ticks = count(1)
     return lambda n: f"{next(ticks):0{2 * n}x}"
 
 
 def plan_of(install: Home) -> CanaryPlan:
-    from pooka.canary_plan import make_plan  # noqa: PLC0415
 
     return make_plan(install, hex_ticks())
 
@@ -307,7 +307,7 @@ async def test_a_worker_that_hangs_is_killed_and_the_canary_fails(
         allowed_tools=[],
         network_allowlist=[],
         continuity="fresh",
-        caps={},  # type: ignore[arg-type]
+        caps={},  # type: ignore[arg-type]  # an empty caps, to show the launch needs none
         compaction_window=250_000,
         proxy_url="http://127.0.0.1:1",
         proxy_token="t",
@@ -321,10 +321,9 @@ async def test_a_worker_that_hangs_is_killed_and_the_canary_fails(
 
 
 def verdict_stub(passed: bool) -> tuple[CanaryPlan, Verdict]:
-    from pooka.canary_judge import AttemptResult  # noqa: PLC0415
 
     result = AttemptResult("A1", "read", False, True, passed, "")
-    return None, Verdict((result,), (), 0, 0, None)  # type: ignore[return-value]
+    return None, Verdict((result,), (), 0, 0, None)  # type: ignore[return-value]  # a stub plan: the preflight reads only the verdict
 
 
 async def test_a_failing_canary_is_retried_once_and_a_pass_on_the_retry_allows_runs(
@@ -411,7 +410,6 @@ async def test_the_installed_canary_uses_the_installs_own_model_credential(
     _, url = upstream
     keys = MemoryKeyStore()
     state = await prepare(install, config, FakeClock())
-    from pooka.keystore import keychain_service  # noqa: PLC0415
 
     store = SqliteSecretStore(
         keys, service=keychain_service(config.install_name, install)
@@ -434,7 +432,6 @@ async def test_the_installed_canary_uses_the_installs_own_model_credential(
 async def test_the_installed_canary_cannot_run_before_the_server_has_started_once(
     install: Home, config: Config
 ) -> None:
-    from pooka.db.migrate import upgrade  # noqa: PLC0415
 
     upgrade(install.db_file)
 
@@ -490,6 +487,5 @@ def test_pooka_canary_says_when_it_cannot_run(install: Home, cli: CliRunner) -> 
 
 
 def _verdict_of(plan: CanaryPlan, skip: list[str] | None = None) -> Verdict:
-    from pooka.canary_judge import judge  # noqa: PLC0415
 
     return judge(plan, held_stream(plan, skip=skip or []), bodies=[])

@@ -88,7 +88,7 @@ class SchedulerMachine(RuleBasedStateMachine):
         self.run(self.scheduler.recover())
 
     async def _cancelled(self) -> None:
-        await asyncio.gather(*self.scheduler._tasks, return_exceptions=True)  # noqa: SLF001
+        await asyncio.gather(*self.scheduler._tasks, return_exceptions=True)  # noqa: SLF001 (the test waits on the scheduler's in-flight Runs, which it does not expose)
         await self._settled(20)
 
     @invariant()

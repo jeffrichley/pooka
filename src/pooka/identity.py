@@ -45,7 +45,7 @@ class TailscaleVerifier:
 class DevVerifier:
     """Signs every request in as one fixed subject. For dev installs only."""
 
-    def subject(self, headers: Mapping[str, str]) -> str | None:  # noqa: ARG002
+    def subject(self, headers: Mapping[str, str]) -> str | None:  # noqa: ARG002 (the Verifier protocol passes headers; a dev install needs none)
         """Name who is asking.
 
         Args:

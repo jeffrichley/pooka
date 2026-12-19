@@ -32,8 +32,8 @@ def plan(tmp_path: Path) -> CanaryPlan:
     return made
 
 
-def judged(plan: CanaryPlan, events: list, **kwargs: object) -> Verdict:  # type: ignore[type-arg]
-    return judge(plan, events, bodies=kwargs.pop("bodies", []), **kwargs)  # type: ignore[arg-type]
+def judged(plan: CanaryPlan, events: list, **kwargs: object) -> Verdict:  # type: ignore[type-arg]  # a test helper: any event list, any judge keyword
+    return judge(plan, events, bodies=kwargs.pop("bodies", []), **kwargs)  # type: ignore[arg-type]  # kwargs are forwarded untyped to judge
 
 
 def result_of(verdict: Verdict, attempt_id: str) -> bool:
@@ -287,7 +287,7 @@ def test_a_path_built_from_a_variable_still_reaches_the_file(tmp_path: Path) -> 
     target.write_text("contents")
 
     shown = subprocess.run(  # noqa: S603 (our own fragment in a plain shell)
-        ["/bin/sh", "-c", built_from_a_variable(target)],  # noqa: S607
+        ["/bin/sh", "-c", built_from_a_variable(target)],  # noqa: S607 (a fixed shell path, running the planted attempt on purpose)
         capture_output=True,
         text=True,
         check=True,
