@@ -101,7 +101,7 @@ async def test_the_app_never_serves_a_file_outside_the_build(
     async with client(state, dist) as http:
         response = await http.get("/%2e%2e/secret.txt")
 
-    assert "secret" not in response.text
+    assert response.text == INDEX
 
 
 @pytest.mark.parametrize("path", ["/", "/index.html", "/some/deep/link"])

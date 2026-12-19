@@ -14,7 +14,7 @@ const person: Person = {
   subject: "jeff@example.test",
 };
 
-function open(path = "/") {
+function openApp(path = "/") {
   render(
     <MemoryRouter initialEntries={[path]}>
       <App />
@@ -25,7 +25,7 @@ function open(path = "/") {
 test("the app shows the signed-in Person", async () => {
   server.use(http.get("*/api/me", () => HttpResponse.json(person)));
 
-  open();
+  openApp();
 
   expect(await screen.findByText(/jeff@example\.test/)).toBeVisible();
 });
@@ -39,7 +39,7 @@ test.each([401, 403])(
       ),
     );
 
-    open();
+    openApp();
 
     expect(
       await screen.findByRole("heading", { name: "Signed out" }),
@@ -52,7 +52,7 @@ test("a server error shows that Pooka can't be reached, not signed out", async (
     http.get("*/api/me", () => new HttpResponse(null, { status: 500 })),
   );
 
-  open();
+  openApp();
 
   expect(
     await screen.findByRole("heading", { name: /can.t reach/i }),
@@ -60,7 +60,7 @@ test("a server error shows that Pooka can't be reached, not signed out", async (
 });
 
 test("an unknown path shows not found without asking who is signed in", () => {
-  open("/nowhere");
+  openApp("/nowhere");
 
   expect(screen.getByRole("heading", { name: "Not found" })).toBeVisible();
 });
