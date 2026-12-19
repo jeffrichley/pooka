@@ -1,5 +1,6 @@
-"""The web API. JSON only until S2."""
+"""The web server: the JSON API, and the built web app at `/`."""
 
+from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
@@ -15,16 +16,23 @@ from pooka.core.run import (
 from pooka.core.team import TeamNotFoundError, TeamSummary, list_teams
 from pooka.core.workspace import require_workspace
 from pooka.identity import Verifier, verifier_for
+from pooka.spa import WEB_DIST, mount_app
 from pooka.startup import Health, ServerState
 
 
-def create_app(state: ServerState, verifier: Verifier | None = None) -> FastAPI:
-    """Build the web API for a started server.
+def create_app(
+    state: ServerState,
+    verifier: Verifier | None = None,
+    app_dist: Path = WEB_DIST,
+) -> FastAPI:
+    """Build the web server for a started server: the JSON API, and the web app.
 
     Args:
         state: The server's state, which the routes read.
         verifier: Turns a request into a subject. Default: the adapter the install's
             config names.
+        app_dist: The built web app's folder. With no build there, the log says so
+            and only the API is served.
 
     Returns:
         The FastAPI app.
@@ -64,6 +72,7 @@ def create_app(state: ServerState, verifier: Verifier | None = None) -> FastAPI:
             return await list_teams(session, person.workspace_id)
 
     web.include_router(_runs_router(state, signed_in))
+    mount_app(web, app_dist)
 
     return web
 

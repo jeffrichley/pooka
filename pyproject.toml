@@ -52,6 +52,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/pooka"]
+# The built web app is gitignored, which hatch honours, so name it to ship it.
+artifacts = ["src/pooka/web_dist"]
 
 # --- The gate -----------------------------------------------------------------------
 # `just check` runs everything below, and CI runs `just check`. The rule set is
