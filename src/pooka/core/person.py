@@ -5,6 +5,7 @@ from collections.abc import Callable
 
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import delete, select
+from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pooka.db.models import PersonRow
@@ -70,11 +71,18 @@ async def sign_in(
     Raises:
         SubjectRefusedError: If a different subject is bound.
     """
+    # Bind first, as the transaction's opening write, so two first sign-ins queue on the
+    # database's write lock and the loser reads the winner's row, instead of both seeing
+    # nobody bound and the second insert failing the Workspace's one-Person constraint.
+    await session.execute(
+        insert(PersonRow)
+        .values(id=new_id(), workspace_id=workspace_id, subject=subject)
+        .on_conflict_do_nothing(index_elements=["workspace_id"])
+    )
     row = await _bound(session, workspace_id)
-    if row is None:
-        row = PersonRow(id=new_id(), workspace_id=workspace_id, subject=subject)
-        session.add(row)
-        await session.flush()
+    if row is None:  # pragma: no cover  (the insert or the bound row is always there)
+        message = "no Person is bound after binding"
+        raise RuntimeError(message)
     if row.subject != subject:
         message = "another subject is bound as this Workspace's Person"
         raise SubjectRefusedError(message)

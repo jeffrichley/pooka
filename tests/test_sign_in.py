@@ -3,6 +3,7 @@
 from collections.abc import AsyncIterator
 from pathlib import Path
 
+import anyio
 import httpx
 import pytest
 from click.testing import Result
@@ -11,6 +12,7 @@ from typer.testing import CliRunner
 from helpers import FakeClock
 from pooka.cli import app
 from pooka.config import Config
+from pooka.core.person import SubjectRefusedError, sign_in, unbind_person
 from pooka.home import Home
 from pooka.identity import DEV_SUBJECT
 from pooka.init import init_home
@@ -140,8 +142,6 @@ async def test_login_reset_unbinds_and_the_next_sign_in_binds_again(
 
 
 async def anyio_run_reset(cli: CliRunner, install: Home) -> Result:
-    import anyio
-
     return await anyio.to_thread.run_sync(
         lambda: cli.invoke(app, ["login", "reset", "--home", str(install.root)])
     )
@@ -164,8 +164,6 @@ async def test_login_reset_with_nobody_bound_succeeds(
 async def test_two_first_sign_ins_at_once_bind_exactly_one_person(
     state: ServerState,
 ) -> None:
-    import anyio
-
     codes: list[int] = []
 
     async def visit(who: str) -> None:
@@ -178,3 +176,31 @@ async def test_two_first_sign_ins_at_once_bind_exactly_one_person(
             tasks.start_soon(visit, who)
 
     assert sorted(codes) == [200, 403]
+
+
+async def test_many_first_sign_ins_at_once_never_fail_and_bind_one_subject(
+    state: ServerState,
+) -> None:
+    """The losers of the race read the winner's Person: no error, only a refusal."""
+    outcomes: dict[str, str] = {}
+
+    async def visit(who: str) -> None:
+        try:
+            async with state.db.begin() as session:
+                person = await sign_in(session, state.workspace_id, who)
+            outcomes[who] = person.subject
+        except SubjectRefusedError:
+            outcomes[who] = "refused"
+
+    for round_ in range(10):
+        outcomes.clear()
+        async with anyio.create_task_group() as tasks:
+            for number in range(12):
+                tasks.start_soon(visit, f"person-{round_}-{number}@example")
+
+        accepted = [who for who, result in outcomes.items() if result == who]
+        assert len(outcomes) == 12
+        assert len(accepted) == 1
+        assert set(outcomes.values()) == {accepted[0], "refused"}
+        async with state.db.begin() as session:
+            assert await unbind_person(session, state.workspace_id)
