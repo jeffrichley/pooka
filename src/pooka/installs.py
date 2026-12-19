@@ -81,6 +81,7 @@ def find_conflicts(config: Config, home: Home, registry: HostRegistry) -> list[s
     claims = {
         "web port": config.web_port,
         "webhook port": config.webhook_port,
+        "proxy port": config.proxy_port,
         "launchd label": config.launchd_label,
     }
     clashes: list[str] = []
@@ -94,6 +95,7 @@ def find_conflicts(config: Config, home: Home, registry: HostRegistry) -> list[s
         held = {
             "web port": theirs.web_port,
             "webhook port": theirs.webhook_port,
+            "proxy port": theirs.proxy_port,
             "launchd label": theirs.launchd_label,
         }
         clashes.extend(

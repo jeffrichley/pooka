@@ -41,6 +41,7 @@ class Config(BaseModel):
     launchd_label: str
     web_port: int
     webhook_port: int
+    proxy_port: int = 8422
     tailscale_https_port: int
     login_adapter: Literal["tailscale", "dev"]
     dev_install: bool
@@ -84,6 +85,7 @@ class Config(BaseModel):
             launchd_label="pooka.dev.serve" if dev else "pooka.serve",
             web_port=8430 if dev else 8420,
             webhook_port=8431 if dev else 8421,
+            proxy_port=8432 if dev else 8422,
             tailscale_https_port=8443 if dev else 443,
             login_adapter="dev" if dev else "tailscale",
             dev_install=dev,
