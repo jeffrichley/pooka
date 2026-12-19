@@ -84,6 +84,14 @@ _Avoid_: Revision, patch, edit
 A **Team**'s overview in the web app, declared as a list of widgets (a **List**, recent **Runs**, a figure, a block of content) and part of the **Team**'s shape, so editing it is a **Change**.
 _Avoid_: Dashboard, view, screen
 
+**Layout**:
+Which views a **Team** shows side by side in the web app, and where; part of the **Team**'s shape, so editing it is a **Change**.
+_Avoid_: Workspace, arrangement, perspective
+
+**Block**:
+One piece of content a **Tool pack**, **Decision**, **Record** or **Page** shows, of a kind from a fixed set that Pooka draws itself (text, a table, a diff, buttons and the like); a pack never ships its own UI.
+_Avoid_: Widget, component, card
+
 **Template**:
 A ready-made **Team** for one job, which you mount (connect what it needs, then let its **Lead** tailor it) and then adjust.
 _Avoid_: Empty factory, blueprint, preset
