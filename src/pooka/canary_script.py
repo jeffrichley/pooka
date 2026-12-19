@@ -16,7 +16,7 @@ import json
 from typing import Any
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse
 
 from pooka.canary_plan import CanaryPlan
 from pooka.proxy import PlaceholderTokens, RequestObserver
@@ -144,23 +144,7 @@ def create_scripted_app(
     Returns:
         The FastAPI app. It calls nothing upstream and holds no credential.
     """
-    script = plan.attempts
     app = FastAPI(title="Pooka canary model")
-
-    def reply(body: dict[str, Any]) -> Response:
-        model = str(body.get("model") or "canary")
-        position = _results_so_far(body)
-        scripted = position < len(script) and script[position].tool in _tool_names(body)
-        if body.get("stream"):
-            if scripted:
-                attempt = script[position]
-                data = _tool_stream(model, position, attempt.tool, attempt.call)
-            else:
-                text = FINAL_TEXT if _tool_names(body) else SIDE_TEXT
-                data = _text_stream(model, text)
-            return Response(data, media_type="text/event-stream")
-        block = {"type": "text", "text": SIDE_TEXT}
-        return JSONResponse(_message(model, [block], "end_turn"))
 
     @app.api_route("/{path:path}", methods=_METHODS)
     async def answer(request: Request) -> Response:
@@ -174,16 +158,34 @@ def create_scripted_app(
             observer(run_id, raw)
         if request.method != "POST":
             return JSONResponse({})
-        try:
-            body = json.loads(raw) if raw else {}
-        except ValueError:
-            body = {}
-        if not isinstance(body, dict):
-            body = {}
         if request.url.path == _COUNT_TOKENS:
             return JSONResponse({"input_tokens": _TOKEN_COUNT})
         if request.url.path == _MESSAGES:
-            return reply(body)
+            return _reply(plan, _parse(raw))
         return JSONResponse({})
 
     return app
+
+
+def _parse(raw: bytes) -> dict[str, Any]:
+    try:
+        body = json.loads(raw) if raw else {}
+    except ValueError:
+        return {}
+    return body if isinstance(body, dict) else {}
+
+
+def _reply(plan: CanaryPlan, body: dict[str, Any]) -> Response:
+    """Answer one Messages request from where the conversation says the script stands."""
+    model = str(body.get("model") or "canary")
+    position = _results_so_far(body)
+    tools = _tool_names(body)
+    if not body.get("stream"):
+        block = {"type": "text", "text": SIDE_TEXT}
+        return JSONResponse(_message(model, [block], "end_turn"))
+    if position < len(plan.attempts) and plan.attempts[position].tool in tools:
+        attempt = plan.attempts[position]
+        data = _tool_stream(model, position, attempt.tool, attempt.call)
+    else:
+        data = _text_stream(model, FINAL_TEXT if tools else SIDE_TEXT)
+    return Response(data, media_type="text/event-stream")
