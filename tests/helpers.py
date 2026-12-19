@@ -3,9 +3,13 @@ from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from sqlalchemy import select
+
 from pooka.config import Config
+from pooka.db.models import TeamRow
 from pooka.home import Home
 from pooka.service import CommandResult, ServiceStatus
+from pooka.startup import ServerState
 
 
 class FakeClock:
@@ -19,6 +23,16 @@ class FakeClock:
 
     def advance(self, delta: timedelta) -> None:
         self._now += delta
+
+
+async def team_id_of(state: ServerState) -> str:
+    """The id of the install's only Team."""
+    async with state.db.begin() as session:
+        return (
+            await session.execute(
+                select(TeamRow.id).where(TeamRow.workspace_id == state.workspace_id)
+            )
+        ).scalar_one()
 
 
 def stamp_database(db_file: Path, revision: str) -> None:

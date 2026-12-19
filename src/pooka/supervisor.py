@@ -33,14 +33,12 @@ from typing import IO, Protocol
 
 import structlog
 from pydantic import TypeAdapter, ValidationError
-from sqlalchemy import select
 
 from pooka.clock import Clock
 from pooka.core.run import Run, create_run, finish_run, last_session_id, require_run
-from pooka.core.team import export_team
+from pooka.core.team import export_team, find_team_id
 from pooka.core.workspace import require_workspace
 from pooka.db.engine import Database
-from pooka.db.models import TeamRow
 from pooka.home import Home
 from pooka.run_contract import (
     WORKER_COMMAND,
@@ -292,14 +290,8 @@ class RunSupervisor:
     ) -> tuple[RunSpec, str, str]:
         async with self._db.begin() as session:
             shape = await export_team(session, self._workspace_id, team)
-            team_id = (
-                await session.execute(
-                    select(TeamRow.id).where(
-                        TeamRow.workspace_id == self._workspace_id,
-                        TeamRow.name == team,
-                    )
-                )
-            ).scalar_one()
+            team_id = await find_team_id(session, self._workspace_id, team)
+            assert team_id is not None  # export_team found the Team just above
             auth_mode = (await require_workspace(session, self._workspace_id)).auth_mode
             member = next((a for a in shape.agents if a.name == agent), None)
             if member is None or member.id is None:

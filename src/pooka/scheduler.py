@@ -39,6 +39,7 @@ from pooka.core.team import TeamNotFoundError
 from pooka.core.wake import (
     ScheduleDue,
     Wake,
+    WakeSource,
     claim_wakes,
     defer_wake,
     finish_wake,
@@ -61,7 +62,7 @@ log = structlog.get_logger()
 TICK_SECONDS = 1.0
 """How often the loop looks at the clock when nothing else wakes it."""
 
-SCHEDULE_SOURCE = "schedule"
+SCHEDULE_SOURCE: WakeSource = "schedule"
 
 SHUTDOWN_GRACE_SECONDS = 300.0
 """How long stopping the server lets running Runs finish before killing them (5 minutes)."""

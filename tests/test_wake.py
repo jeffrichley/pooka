@@ -5,9 +5,8 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
-from sqlalchemy import select
 
-from helpers import FakeClock
+from helpers import FakeClock, team_id_of
 from helpers_runs import agent_id, seed_server, seed_wake
 from pooka.core.run import create_run
 from pooka.core.wake import (
@@ -22,7 +21,7 @@ from pooka.core.wake import (
     stamp,
     write_wake,
 )
-from pooka.db.models import TeamRow, WakeRow
+from pooka.db.models import WakeRow
 from pooka.startup import ServerState
 
 pytestmark = pytest.mark.anyio
@@ -141,8 +140,8 @@ async def test_an_agent_with_a_run_not_yet_ended_gets_no_claim(
 ) -> None:
     clock = FakeClock()
     agent = await agent_id(server, "scribe")
+    team_id = await team_id_of(server)
     async with server.db.begin() as session:
-        team_id = (await session.execute(select(TeamRow.id))).scalar_one()
         await create_run(
             session,
             server.workspace_id,

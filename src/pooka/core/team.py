@@ -57,6 +57,28 @@ class TeamSummary(BaseModel):
     agents: list[str]
 
 
+async def find_team_id(
+    session: AsyncSession, workspace_id: str, name: str
+) -> str | None:
+    """Look a Team up by name.
+
+    Args:
+        session: The open transaction.
+        workspace_id: Which Workspace.
+        name: The Team's name.
+
+    Returns:
+        The Team's id, or `None` if the Workspace has no such Team.
+    """
+    return (
+        await session.execute(
+            select(TeamRow.id).where(
+                TeamRow.workspace_id == workspace_id, TeamRow.name == name
+            )
+        )
+    ).scalar_one_or_none()
+
+
 def _new_id() -> str:
     return uuid.uuid4().hex
 
@@ -192,14 +214,7 @@ async def import_team(
         TeamExistsError: If the Workspace already has a Team of that name, the
             directory is taken, or an id in the shape belongs to another Team.
     """
-    existing = (
-        await session.execute(
-            select(TeamRow.id).where(
-                TeamRow.workspace_id == workspace_id, TeamRow.name == shape.name
-            )
-        )
-    ).scalar_one_or_none()
-    if existing is not None:
+    if await find_team_id(session, workspace_id, shape.name) is not None:
         message = f"Team {shape.name!r} already exists; a Team changes only by Change"
         raise TeamExistsError(message)
     timezone = ZoneInfo((await require_workspace(session, workspace_id)).timezone)

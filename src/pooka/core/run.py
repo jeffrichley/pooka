@@ -12,7 +12,8 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from pooka.core.team import TeamNotFoundError
+from pooka.clock import optional_time
+from pooka.core.team import TeamNotFoundError, find_team_id
 from pooka.db.models import AgentRow, RunRow, TeamRow
 from pooka.run_contract import Outcome, ResultEvent
 
@@ -53,10 +54,6 @@ class Run(BaseModel):
     error: str | None
 
 
-def _optional(value: str | None) -> datetime | None:
-    return None if value is None else datetime.fromisoformat(value)
-
-
 def _to_run(row: RunRow, team: str, agent: str) -> Run:
     return Run(
         id=row.id,
@@ -65,7 +62,7 @@ def _to_run(row: RunRow, team: str, agent: str) -> Run:
         agent=agent,
         wake_id=row.wake_id,
         started_at=datetime.fromisoformat(row.started_at),
-        ended_at=_optional(row.ended_at),
+        ended_at=optional_time(row.ended_at),
         outcome=row.outcome,
         model=row.model,
         turns=row.turns,
@@ -77,7 +74,7 @@ def _to_run(row: RunRow, team: str, agent: str) -> Run:
         session_id=row.session_id,
         compactions=row.compactions,
         transcript=row.transcript,
-        rate_limit_reset_at=_optional(row.rate_limit_reset_at),
+        rate_limit_reset_at=optional_time(row.rate_limit_reset_at),
         error=row.error,
     )
 
@@ -267,13 +264,7 @@ async def list_runs(
     """
     query = _joined().where(RunRow.workspace_id == workspace_id)
     if team is not None:
-        known = (
-            await session.execute(
-                select(TeamRow.id).where(
-                    TeamRow.workspace_id == workspace_id, TeamRow.name == team
-                )
-            )
-        ).scalar_one_or_none()
+        known = await find_team_id(session, workspace_id, team)
         if known is None:
             message = f"no Team {team!r}"
             raise TeamNotFoundError(message)

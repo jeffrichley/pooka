@@ -16,6 +16,7 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import Select, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from pooka.clock import optional_time
 from pooka.db.models import (
     AgentRow,
     RunRow,
@@ -27,6 +28,8 @@ from pooka.db.models import (
 from pooka.slots import Slot
 
 WakeState = Literal["pending", "claimed", "finished", "dead"]
+WakeSource = Literal["schedule"]
+"""What can wake an Agent. Only a Schedule does, until a later slice adds more."""
 
 MAX_ATTEMPTS = 2
 """Deliveries a wake gets before it is dead: one try and one retry (spec #55, story 30).
@@ -49,7 +52,7 @@ class Wake(BaseModel):
     team: str
     agent: str
     agent_id: str
-    source: str
+    source: WakeSource
     schedule_id: str | None
     slot: datetime | None
     due_at: datetime
@@ -90,10 +93,6 @@ def stamp(moment: datetime) -> str:
     return moment.astimezone(UTC).isoformat(timespec="microseconds")
 
 
-def _optional(value: str | None) -> datetime | None:
-    return None if value is None else datetime.fromisoformat(value)
-
-
 def _joined() -> Select[WakeRow, str, str]:
     return (
         select(WakeRow, TeamRow.name, AgentRow.name)
@@ -119,15 +118,15 @@ def _to_wake(row: WakeRow, team: str, agent: str) -> Wake:
         agent_id=row.agent_id,
         source=row.source,
         schedule_id=row.schedule_id,
-        slot=_optional(row.slot),
+        slot=optional_time(row.slot),
         due_at=datetime.fromisoformat(row.due_at),
-        not_before=_optional(row.not_before),
+        not_before=optional_time(row.not_before),
         state=row.state,
         attempts=row.attempts,
         collapsed_into=row.collapsed_into,
         created_at=datetime.fromisoformat(row.created_at),
-        claimed_at=_optional(row.claimed_at),
-        finished_at=_optional(row.finished_at),
+        claimed_at=optional_time(row.claimed_at),
+        finished_at=optional_time(row.finished_at),
         error=row.error,
     )
 
@@ -184,7 +183,7 @@ async def write_wake(  # noqa: PLR0913 (a wake's identity is these keyword field
     *,
     wake_id: str,
     agent_id: str,
-    source: str,
+    source: WakeSource,
     schedule_id: str | None,
     slot: datetime | None,
     due_at: datetime,
@@ -521,7 +520,7 @@ async def list_schedules(session: AsyncSession, workspace_id: str) -> list[Sched
             id=schedule.id,
             agent_id=schedule.agent_id,
             cron=schedule.cron,
-            run_at=_optional(schedule.run_at),
+            run_at=optional_time(schedule.run_at),
             skip_if_late=schedule.skip_if_late,
             grace_seconds=schedule.grace_seconds,
             cursor=None

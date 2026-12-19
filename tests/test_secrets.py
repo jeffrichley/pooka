@@ -73,6 +73,8 @@ async def test_the_stored_ciphertext_does_not_contain_the_plaintext(
     async with db.begin() as session:
         await store.set(session, "ws-a", "k", PLAINTEXT)
     async with db.begin() as session:
+        # Raw SQL on purpose: the store's own `get` would decrypt, and this checks the
+        # bytes that sit in the database file.
         stored = (await session.execute(text("SELECT ciphertext FROM secret"))).scalar()
 
     assert isinstance(stored, bytes)

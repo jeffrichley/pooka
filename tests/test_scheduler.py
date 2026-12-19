@@ -7,14 +7,12 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from sqlalchemy import select
 
-from helpers import FakeClock
+from helpers import FakeClock, team_id_of
 from helpers_runs import play, seed_server, success, supervisor_for
 from helpers_scheduler import FakeStarter, team_yaml
 from pooka.core.run import create_run, list_runs
 from pooka.core.wake import Wake, list_wakes
-from pooka.db.models import TeamRow
 from pooka.scheduler import RATE_LIMIT_BACKOFF, Scheduler
 from pooka.startup import ServerState
 from pooka.supervisor import AgentNotFoundError
@@ -436,15 +434,6 @@ async def seed_open_run(state: ServerState, wake: Wake) -> None:
             model="m",
             transcript="runs/hello/x.jsonl",
         )
-
-
-async def team_id_of(state: ServerState) -> str:
-    async with state.db.begin() as session:
-        return (
-            await session.execute(
-                select(TeamRow.id).where(TeamRow.workspace_id == state.workspace_id)
-            )
-        ).scalar_one()
 
 
 async def crash(scheduler: Scheduler) -> None:

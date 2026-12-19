@@ -17,6 +17,18 @@ class Clock(Protocol):
         ...
 
 
+def optional_time(value: str | None) -> datetime | None:
+    """Read a stored ISO 8601 time that may be absent.
+
+    Args:
+        value: The stored text, or `None`.
+
+    Returns:
+        The time, or `None` when nothing was stored.
+    """
+    return None if value is None else datetime.fromisoformat(value)
+
+
 class SystemClock:
     """The real clock. Built once, where the program is wired together."""
 
