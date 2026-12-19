@@ -9,6 +9,7 @@ dependencies = [
     "aiosqlite>=0.21",
     "alembic>=1.16",
     "anyio>=4.9",
+    "claude-agent-sdk==0.2.199",
     "croniter>=8.0.0",
     "cryptography>=51.0.1",
     "fastapi>=0.115",

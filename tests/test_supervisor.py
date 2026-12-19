@@ -351,3 +351,17 @@ async def test_a_run_started_for_a_wake_records_the_wake(
     run = await supervisor.start("hello", "scribe", wake_id="wake-1")
 
     assert run.wake_id == "wake-1"
+
+
+async def test_the_spec_names_the_home_the_owner_and_the_workspace_auth_mode(
+    server: ServerState, tmp_path: Path
+) -> None:
+    scenario = {**success(), "echo_spec": True}
+    run = await supervisor_for(server, play(tmp_path, **scenario)).start(
+        "hello", "scribe"
+    )
+
+    spec = transcript_lines(server.home, run)[0]["data"]["spec"]
+    assert spec["home_root"] == str(server.home.root)
+    assert spec["owner_home"] == str(Path.home())
+    assert spec["auth_mode"] in {"api_key", "plan"}
