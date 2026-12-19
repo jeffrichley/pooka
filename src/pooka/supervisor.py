@@ -258,6 +258,9 @@ class RunSupervisor:
             outcome, seen, error = await self._run_worker(
                 spec, self._home.root / transcript
             )
+        except asyncio.CancelledError:
+            outcome, error = "interrupted", "stopped before it finished"
+            raise
         finally:
             self._tokens.revoke(run_id)
             async with self._db.begin() as session:
