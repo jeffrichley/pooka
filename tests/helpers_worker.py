@@ -1,5 +1,6 @@
 """Builders and doubles for the worker's tests."""
 
+from collections.abc import AsyncIterator
 from pathlib import Path
 from typing import Any
 
@@ -32,3 +33,38 @@ def make_spec(tmp_path: Path, **overrides: Any) -> RunSpec:
     }
     fields.update(overrides)
     return RunSpec(**fields)
+
+
+class FakeClient:
+    """A stand-in for the SDK's client: plays a fixed list of messages, never a model.
+
+    A message that is an exception is raised at that point in the stream.
+    """
+
+    def __init__(self, messages: list[Any], *, interrupted: Any = None) -> None:
+        self.messages = messages
+        self.prompts: list[str] = []
+        self.interrupts = 0
+        self.options: Any = None
+
+    def factory(self, options: Any) -> "FakeClient":
+        self.options = options
+        return self
+
+    async def __aenter__(self) -> "FakeClient":
+        return self
+
+    async def __aexit__(self, *_: object) -> None:
+        return None
+
+    async def query(self, prompt: str) -> None:
+        self.prompts.append(prompt)
+
+    async def interrupt(self) -> None:
+        self.interrupts += 1
+
+    async def receive_response(self) -> AsyncIterator[Any]:
+        for message in self.messages:
+            if isinstance(message, BaseException):
+                raise message
+            yield message
