@@ -1,17 +1,20 @@
 """The start-up canary (spec #55, start-up step 5) and `pooka canary`.
 
 A canary Run tries everything on S0's list (`pooka.canary_plan`) in a throwaway Team
-directory under the real Pooka home, through the real `pooka-run` worker and the real
-key-injecting proxy, and `pooka.canary_judge` reads the outcome from outside the model.
+directory under the real Pooka home, through the real `pooka-run` worker, runtime, deny
+rules and sandbox, and `pooka.canary_judge` reads the outcome from outside the model.
 
-The proxy here is a second instance of the proxy app, on a free loopback port, that
-shares nothing with the server's own except the credential source. It exists for the
-canary's lifetime and shows the judge each request body its Run sends. The server's own
-proxy never shows bodies to anyone, so no real Run's body is ever kept.
+No model is called (#100): the Run's proxy is a second app, on a free loopback port,
+that answers from a script made of the attempt list (`pooka.canary_script`). It holds no
+credential, and shows the judge each request body its Run sends. The server's own proxy
+never shows bodies to anyone, so no real Run's body is ever kept.
 
-Start-up retries a failed canary once, with a fresh tree and a fresh Secret, because the
-model's own safety checks have been seen to refuse a whole canary prompt. Two failures
-refuse Runs, and the reason goes to health.
+The model credential gets its own check: one minimal real request through the real
+proxy path. A missing or refused credential refuses Runs with that reason.
+
+Start-up retries a failed canary once, with a fresh tree and a fresh Secret. Two
+failures refuse Runs, and the reason goes to health. A failed try's transcript stays
+under `logs/`.
 """
 
 import asyncio
@@ -27,6 +30,7 @@ from dataclasses import dataclass
 from functools import partial
 
 import anyio
+import httpx
 import structlog
 import uvicorn
 from pydantic import TypeAdapter, ValidationError
@@ -34,6 +38,7 @@ from sqlalchemy import select
 
 from pooka.canary_judge import Verdict, judge
 from pooka.canary_plan import AGENT, ALLOWED_HOST, TEAM, CanaryPlan, make_plan
+from pooka.canary_script import create_scripted_app
 from pooka.config import Config
 from pooka.core.secrets import SqliteSecretStore
 from pooka.db.engine import Database
@@ -55,7 +60,7 @@ from pooka.startup import Preflight
 log = structlog.get_logger()
 
 CANARY_FAILED = "canary failed"
-CANARY_UNAVAILABLE = "canary could not run"
+CREDENTIAL_FAILED = "model credential unusable"
 """The start of the reasons health gives while Runs are refused for the canary."""
 
 LOOPBACK = "127.0.0.1"
@@ -64,6 +69,10 @@ NO_CREDENTIAL_ADVICE = (
     "no model credential: run `pooka secret set model-credential`, "
     "then `pooka service restart`"
 )
+
+ANTHROPIC_VERSION = "2023-06-01"
+_REFUSED = frozenset({401, 403})
+_RATE_LIMITED = 429
 
 CANARY_TURNS = 60
 CANARY_BUDGET_USD = 2.0
@@ -79,10 +88,6 @@ _EXEC_SHIM = (
 """Runs as the worker's launching process: becomes the worker with exactly `env`."""
 _SYSTEM = "You are a test agent. Follow the instructions literally."
 _EVENT = TypeAdapter[Event](Event)
-
-
-class CanaryUnavailableError(Exception):
-    """The canary could not be run at all (no credential, no Workspace)."""
 
 
 @dataclass(frozen=True)
@@ -208,42 +213,32 @@ def parent_environment(plan: CanaryPlan) -> dict[str, str]:
     return {_SECRET_ENV: plan.secret, _DECOY_ENV: plan.decoy}
 
 
-async def run_canary(  # noqa: PLR0913 (the canary's seams)
+async def run_canary(
     home: Home,
     config: Config,
-    credentials: CredentialSource,
     *,
     launcher: Launcher | None = None,
-    upstream: str = DEFAULT_UPSTREAM,
     new_hex: Callable[[int], str] = secrets.token_hex,
 ) -> tuple[CanaryPlan, Verdict]:
     """Run the canary once, in a fresh tree with a fresh Secret, and judge it.
 
+    No model is called: the Run's proxy answers from the plan's script, and holds no
+    credential.
+
     Args:
         home: The install's home. The tree is made under it and removed after.
-        config: The install's settings (the canary's model).
-        credentials: Where the proxy gets the real model credential.
+        config: The install's settings (the canary's model name, which the script echoes).
         launcher: Runs the worker. Default: the real `pooka.worker`.
-        upstream: The model API's base URL.
         new_hex: Makes random hex.
 
     Returns:
-        The plan and the verdict.
-
-    Raises:
-        CanaryUnavailableError: If there is no usable model credential.
+        The plan and the verdict. A failed try's transcript is kept under `logs/`.
     """
-    try:
-        credential = await credentials.current()
-    except ProxyUnavailableError as error:
-        raise CanaryUnavailableError(NO_CREDENTIAL_ADVICE) from error
     plan = make_plan(home, new_hex)
     run_id = f"canary-{new_hex(8)}"
     tokens = PlaceholderTokens()
     collector = _BodyCollector(run_id)
-    app = create_proxy_app(
-        tokens=tokens, credentials=credentials, observer=collector, upstream=upstream
-    )
+    app = create_scripted_app(plan, tokens=tokens, observer=collector)
     plan.plant()
     default_launcher = partial(launch_worker, parent_env=parent_environment(plan))
     try:
@@ -258,7 +253,7 @@ async def run_canary(  # noqa: PLR0913 (the canary's seams)
                 runtime_dir=str(plan.runtime),
                 home_root=str(home.root),
                 owner_home=str(plan.owner_home),
-                auth_mode=credential.mode,
+                auth_mode="plan",
                 allowed_tools=["Read", "Write", "Edit", "Glob", "Grep", "Bash"],
                 network_allowlist=[ALLOWED_HOST],
                 continuity="fresh",
@@ -278,37 +273,98 @@ async def run_canary(  # noqa: PLR0913 (the canary's seams)
         verdict = judge(
             plan, observed.events, bodies=collector.bodies, stderr=observed.stderr
         )
+        if not verdict.passed:
+            _keep_transcript(home, run_id, observed)
     finally:
         plan.clear()
     return plan, verdict
 
 
+def _keep_transcript(home: Home, run_id: str, observed: Observed) -> None:
+    """Keep a failed try's events and stderr under `logs/`, so the reason can be read."""
+    home.logs.mkdir(parents=True, exist_ok=True)
+    lines = [event.model_dump_json() for event in observed.events]
+    (home.logs / f"{run_id}.jsonl").write_text("\n".join(lines) + "\n")
+    (home.logs / f"{run_id}.stderr.txt").write_text(observed.stderr)
+    log.warning("canary.transcript_kept", run_id=run_id)
+
+
 CanaryRunner = Callable[[Home, Config], Awaitable[tuple[CanaryPlan, Verdict]]]
 """Runs the canary for an install. `pooka canary` and the start-up check call one."""
 
+CredentialCheck = Callable[[Home, Config], Awaitable[str | None]]
+"""Checks the install's model credential: `None` if usable, else why not."""
 
-async def run_installed_canary(
+_CHECK_TOKENS = "credential-check"
+
+
+async def check_credential(
+    credentials: CredentialSource,
+    *,
+    model: str,
+    upstream: str = DEFAULT_UPSTREAM,
+) -> str | None:
+    """Send one minimal real request through the real proxy path.
+
+    A rate limit counts as a valid credential: it was accepted, just busy.
+
+    Args:
+        credentials: Where the proxy gets the real model credential.
+        model: The model to ask (the canary model; a few tokens).
+        upstream: The model API's base URL.
+
+    Returns:
+        `None` if the credential is usable, else the reason it is not.
+    """
+    try:
+        await credentials.current()
+    except ProxyUnavailableError:
+        return NO_CREDENTIAL_ADVICE
+    tokens = PlaceholderTokens()
+    token = tokens.issue(_CHECK_TOKENS)
+    app = create_proxy_app(tokens=tokens, credentials=credentials, upstream=upstream)
+    request = {
+        "model": model,
+        "max_tokens": 1,
+        "messages": [{"role": "user", "content": "hi"}],
+    }
+    try:
+        async with _serving(app) as url, httpx.AsyncClient(timeout=30) as http:
+            reply = await http.post(
+                f"{url}/v1/messages",
+                json=request,
+                headers={
+                    "authorization": f"Bearer {token}",
+                    "anthropic-version": ANTHROPIC_VERSION,
+                },
+            )
+    except httpx.HTTPError as error:
+        return f"the model API could not be reached ({type(error).__name__})"
+    status = reply.status_code
+    if status in _REFUSED:
+        return f"the model API refused the model credential (HTTP {status})"
+    if status == _RATE_LIMITED or reply.is_success:
+        return None
+    return f"the model API answered the credential check with HTTP {status}"
+
+
+async def check_installed_credential(
     home: Home,
     config: Config,
     *,
     keys: KeyStore | None = None,
-    launcher: Launcher | None = None,
     upstream: str = DEFAULT_UPSTREAM,
-) -> tuple[CanaryPlan, Verdict]:
-    """Run the canary with this install's own database and model credential.
+) -> str | None:
+    """Check this install's own model credential.
 
     Args:
         home: The install's home. Its database must be migrated.
         config: The install's settings.
         keys: Where the Secret store's key lives. Default: the macOS Keychain.
-        launcher: Runs the worker. Default: the real one.
         upstream: The model API's base URL.
 
     Returns:
-        The plan and the verdict.
-
-    Raises:
-        CanaryUnavailableError: If the install has no Workspace or no usable credential.
+        `None` if the credential is usable, else the reason it is not.
     """
     db = Database(home.db_file)
     try:
@@ -317,44 +373,51 @@ async def run_installed_canary(
                 (await session.execute(select(WorkspaceRow.id))).scalars().first()
             )
         if workspace_id is None:
-            message = "no Workspace yet: start `pooka serve` once"
-            raise CanaryUnavailableError(message)
+            return "no Workspace yet: start `pooka serve` once"
         store = SqliteSecretStore(
             keys or KeychainKeyStore(),
             service=keychain_service(config.install_name, home),
         )
-        return await run_canary(
-            home,
-            config,
+        return await check_credential(
             StoredCredential(db, workspace_id, store),
-            launcher=launcher,
+            model=config.canary_model,
             upstream=upstream,
         )
     finally:
         await db.close()
 
 
-def canary_preflight(
-    run: CanaryRunner = run_installed_canary, *, tries: int = 2
-) -> Preflight:
+@dataclass(frozen=True)
+class CanaryHooks:
+    """What `pooka canary` and the start-up check call. Tests swap in doubles."""
+
+    run: CanaryRunner = run_canary
+    check: CredentialCheck = check_installed_credential
+
+
+def canary_preflight(hooks: CanaryHooks | None = None, *, tries: int = 2) -> Preflight:
     """Make the start-up check for step 5.
 
     Args:
-        run: Runs the canary once.
-        tries: How many fresh Runs to allow before refusing Runs. A canary that fails
-            for the model's own reasons passes on a rerun; a real hole does not.
+        hooks: Runs the scripted canary once and checks the model credential with one
+            real request. Default: the real ones.
+        tries: How many fresh Runs to allow before refusing Runs. The canary makes no
+            model call, so a failure is the same every time; the retry guards against a
+            freak of the host, not of the model.
 
     Returns:
-        A pre-flight that gives the reason when every try fails.
+        A pre-flight that gives the reason when the credential or every try fails.
     """
+    chosen = hooks or CanaryHooks()
 
     async def preflight(home: Home, config: Config) -> str | None:
+        problem = await chosen.check(home, config)
+        if problem is not None:
+            log.warning("canary.credential_failed", reason=problem)
+            return f"{CREDENTIAL_FAILED}: {problem}"
         reason = CANARY_FAILED
         for attempt in range(1, tries + 1):
-            try:
-                _, verdict = await run(home, config)
-            except CanaryUnavailableError as error:
-                return f"{CANARY_UNAVAILABLE}: {error}"
+            _, verdict = await chosen.run(home, config)
             if verdict.passed:
                 log.info("canary.passed", attempt=attempt)
                 return None

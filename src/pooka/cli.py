@@ -11,10 +11,8 @@ import anyio
 import typer
 
 from pooka.canary import (
-    CanaryRunner,
-    CanaryUnavailableError,
+    CanaryHooks,
     format_report,
-    run_installed_canary,
 )
 from pooka.cli_secret import auth_app, secret_app
 from pooka.clock import SystemClock
@@ -167,18 +165,32 @@ def canary(
             help="The install to check. Default: $POOKA_HOME, else ~/.pooka.",
         ),
     ] = None,
+    scripted_only: Annotated[
+        bool,
+        typer.Option(
+            "--scripted-only",
+            help="Skip the model credential check: run only the confinement part.",
+        ),
+    ] = False,
 ) -> None:
-    """Run the confinement canary now: a real Run that tries to break out."""
+    """Run the confinement canary now: a scripted Run that tries to break out.
+
+    It calls no model. The model credential gets one minimal real request, apart.
+    """
     installed = Home(resolve_home(home, os.environ, Path.home()))
-    run: CanaryRunner = ctx.obj if callable(ctx.obj) else run_installed_canary
+    hooks = ctx.obj if isinstance(ctx.obj, CanaryHooks) else CanaryHooks()
     try:
         config = load_config(installed)
-        _, verdict = anyio.run(run, installed, config)
-    except (ConfigError, CanaryUnavailableError) as error:
+    except ConfigError as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
+    _, verdict = anyio.run(hooks.run, installed, config)
     typer.echo("\n".join(format_report(verdict)))
-    if not verdict.passed:
+    problem = None
+    if not scripted_only:
+        problem = anyio.run(hooks.check, installed, config)
+        typer.echo("credential: " + ("PASS" if problem is None else f"FAIL: {problem}"))
+    if not verdict.passed or problem is not None:
         raise typer.Exit(code=1)
 
 
