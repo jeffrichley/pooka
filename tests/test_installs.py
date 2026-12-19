@@ -31,7 +31,9 @@ def make_install(root: Path, config: Config, registry: HostRegistry) -> Home:
     return installed
 
 
-@pytest.mark.parametrize("field", ["web_port", "webhook_port", "launchd_label"])
+@pytest.mark.parametrize(
+    "field", ["web_port", "webhook_port", "proxy_port", "launchd_label"]
+)
 def test_an_install_reusing_what_another_holds_is_refused(
     tmp_path: Path, registry: HostRegistry, field: str
 ) -> None:
