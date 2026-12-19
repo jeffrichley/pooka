@@ -7,10 +7,12 @@ Workspaces (ADR 0004), and every constraint is named, so migrations are stable.
 
 from sqlalchemy import (
     CheckConstraint,
+    ForeignKey,
     ForeignKeyConstraint,
     LargeBinary,
     MetaData,
     String,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -51,3 +53,19 @@ class SecretRow(Base):
     workspace_id: Mapped[str] = mapped_column(String, primary_key=True)
     name: Mapped[str] = mapped_column(String, primary_key=True)
     ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
+
+
+class PersonRow(Base):
+    """The bound identity subject of a Workspace. One Person per Workspace."""
+
+    __tablename__ = "person"
+    __table_args__ = (
+        UniqueConstraint("id", "workspace_id"),
+        UniqueConstraint("workspace_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        String, ForeignKey("workspace.id"), nullable=False
+    )
+    subject: Mapped[str] = mapped_column(String, nullable=False)

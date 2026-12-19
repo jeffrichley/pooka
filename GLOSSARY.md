@@ -14,6 +14,10 @@ _Avoid_: Account, tenant, org
 The human a **Workspace** belongs to, who talks to **Leads** and answers **Decisions**.
 _Avoid_: User, owner, operator
 
+**Subject**:
+The identity a sign-in names, such as a tailnet login; the first one seen is bound as the **Workspace**'s **Person**, and any other is refused.
+_Avoid_: Account, login name
+
 ### Teams
 
 **Team**:

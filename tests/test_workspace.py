@@ -7,6 +7,7 @@ boundary is proven table by table.
 import pytest
 
 from helpers_secrets import MemoryKeyStore
+from pooka.core.person import get_person, sign_in, unbind_person
 from pooka.core.secrets import SecretNotFoundError, SqliteSecretStore
 from pooka.core.workspace import (
     AuthMode,
@@ -132,3 +133,33 @@ def test_every_constraint_is_named() -> None:
     ]
 
     assert unnamed == []
+
+
+async def test_a_person_is_bound_per_workspace_and_unbinding_leaves_the_other(
+    db: Database,
+) -> None:
+    await two_workspaces(db)
+
+    async with db.begin() as session:
+        await sign_in(session, "ws-a", "ada@example")
+        await sign_in(session, "ws-b", "bo@example")
+        await unbind_person(session, "ws-a")
+    async with db.begin() as session:
+        a = await get_person(session, "ws-a")
+        b = await get_person(session, "ws-b")
+
+    assert a is None
+    assert b is not None
+    assert (b.workspace_id, b.subject) == ("ws-b", "bo@example")
+
+
+async def test_a_subject_bound_in_one_workspace_does_not_block_another(
+    db: Database,
+) -> None:
+    await two_workspaces(db)
+
+    async with db.begin() as session:
+        await sign_in(session, "ws-a", "ada@example")
+        other = await sign_in(session, "ws-b", "ada@example")
+
+    assert other.workspace_id == "ws-b"
