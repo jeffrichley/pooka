@@ -8,6 +8,7 @@ from typing import Protocol
 
 from pooka.config import Config
 from pooka.home import HOME_ENV_VAR, Home
+from pooka.scheduler import SHUTDOWN_GRACE_SECONDS
 
 
 class ServiceError(Exception):
@@ -91,6 +92,10 @@ def tailscale_serve_command(config: Config) -> str:
     )
 
 
+EXIT_TIMEOUT_MARGIN_SECONDS = 30
+"""What launchd waits beyond the shutdown grace before it SIGKILLs `pooka serve`."""
+
+
 def build_plist(home: Home, config: Config, program: list[str]) -> dict[str, object]:
     """Describe the launchd agent for one Install.
 
@@ -107,6 +112,7 @@ def build_plist(home: Home, config: Config, program: list[str]) -> dict[str, obj
         "ProgramArguments": [*program, "serve"],
         "RunAtLoad": True,
         "KeepAlive": True,
+        "ExitTimeOut": int(SHUTDOWN_GRACE_SECONDS + EXIT_TIMEOUT_MARGIN_SECONDS),
         "EnvironmentVariables": {HOME_ENV_VAR: str(home.root)},
         "StandardOutPath": str(home.logs / "serve.out.log"),
         "StandardErrorPath": str(home.logs / "serve.err.log"),

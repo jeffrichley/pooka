@@ -9,6 +9,7 @@ from helpers import FakeLaunchctl
 from pooka.config import Config
 from pooka.home import Home
 from pooka.init import init_home
+from pooka.scheduler import SHUTDOWN_GRACE_SECONDS
 from pooka.service import (
     LaunchdServiceManager,
     ServiceError,
@@ -47,6 +48,14 @@ def test_the_plist_runs_serve_at_load_and_keeps_it_alive(
     assert plist["ProgramArguments"] == [*PROGRAM, "serve"]
     assert plist["RunAtLoad"] is True
     assert plist["KeepAlive"] is True
+
+
+def test_the_plist_waits_for_the_shutdown_grace_before_launchd_kills(
+    installed: Home, config: Config
+) -> None:
+    plist = build_plist(installed, config, PROGRAM)
+
+    assert plist["ExitTimeOut"] > SHUTDOWN_GRACE_SECONDS  # type: ignore[operator]  # object-valued plist dict
 
 
 def test_the_plist_names_the_home_and_logs_into_it(
