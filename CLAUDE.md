@@ -17,6 +17,8 @@ Before changing the gate or project setup (`pyproject.toml`, `justfile`, hooks, 
 
 Set up once with `just sync` and `just install-hooks`. `just check` is the gate. The CLI always runs as `uv run pooka <cmd>`; `uv run pooka --help` lists the commands. `uv run pooka init --home <dir>` makes a throwaway install.
 
+The web app is `web/` (ADR 0010). `just web-build` builds it into `src/pooka/web_dist/` (gitignored), which `pooka serve` serves at `/`; `just web-dev` runs Vite against a dev install. After an API change, `just web-types` rewrites `web/src/api/schema.ts`; `just check` fails when it is stale.
+
 ## Overrides of the handbook
 
 - Python ≥3.13, not ≥3.11.
