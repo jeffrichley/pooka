@@ -189,7 +189,7 @@ async def test_a_wake_held_back_is_not_claimed_before_its_time(
     await add(server, clock, "scribe", "w1")
     release_at = clock.now() + timedelta(hours=1)
     async with server.db.begin() as session:
-        row = await session.get(WakeRow, "w1")
+        row = await session.get(WakeRow, ("w1", server.workspace_id))
         assert row is not None
         row.not_before = stamp(release_at)
 

@@ -27,9 +27,6 @@ def upgrade() -> None:
             ["workspace.id"],
             name=op.f("fk_person_workspace_id_workspace"),
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_person")),
-        sa.UniqueConstraint(
-            "id", "workspace_id", name=op.f("uq_person_id_workspace_id")
-        ),
+        sa.PrimaryKeyConstraint("id", "workspace_id", name=op.f("pk_person")),
         sa.UniqueConstraint("workspace_id", name=op.f("uq_person_workspace_id")),
     )

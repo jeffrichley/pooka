@@ -162,8 +162,8 @@ async def finish_run(  # noqa: PLR0913 (a Run's end is these keyword fields)
     Raises:
         RunNotFoundError: If this Workspace has no such Run.
     """
-    row = await session.get(RunRow, run_id)
-    if row is None or row.workspace_id != workspace_id:
+    row = await session.get(RunRow, (run_id, workspace_id))
+    if row is None:
         message = f"no Run {run_id!r}"
         raise RunNotFoundError(message)
     row.ended_at = ended_at.isoformat()

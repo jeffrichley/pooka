@@ -65,14 +65,11 @@ class PersonRow(Base):
     """The bound identity subject of a Workspace. One Person per Workspace."""
 
     __tablename__ = "person"
-    __table_args__ = (
-        UniqueConstraint("id", "workspace_id"),
-        UniqueConstraint("workspace_id"),
-    )
+    __table_args__ = (UniqueConstraint("workspace_id"),)
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     workspace_id: Mapped[str] = mapped_column(
-        String, ForeignKey("workspace.id"), nullable=False
+        String, ForeignKey("workspace.id"), primary_key=True
     )
     subject: Mapped[str] = mapped_column(String, nullable=False)
 
@@ -81,14 +78,11 @@ class TeamRow(Base):
     """A Team. Its shape lives in `team_version`; `directory` is relative to the home."""
 
     __tablename__ = "team"
-    __table_args__ = (
-        UniqueConstraint("id", "workspace_id"),
-        UniqueConstraint("workspace_id", "name"),
-    )
+    __table_args__ = (UniqueConstraint("workspace_id", "name"),)
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     workspace_id: Mapped[str] = mapped_column(
-        String, ForeignKey("workspace.id"), nullable=False
+        String, ForeignKey("workspace.id"), primary_key=True
     )
     name: Mapped[str] = mapped_column(String, nullable=False)
     directory: Mapped[str] = mapped_column(String, nullable=False)
@@ -99,7 +93,6 @@ class TeamVersionRow(Base):
 
     __tablename__ = "team_version"
     __table_args__ = (
-        UniqueConstraint("id", "workspace_id"),
         UniqueConstraint("team_id", "version"),
         ForeignKeyConstraint(
             ["team_id", "workspace_id"], ["team.id", "team.workspace_id"]
@@ -109,7 +102,7 @@ class TeamVersionRow(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     workspace_id: Mapped[str] = mapped_column(
-        String, ForeignKey("workspace.id"), nullable=False
+        String, ForeignKey("workspace.id"), primary_key=True
     )
     team_id: Mapped[str] = mapped_column(String, nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -121,7 +114,6 @@ class AgentRow(Base):
 
     __tablename__ = "agent"
     __table_args__ = (
-        UniqueConstraint("id", "workspace_id"),
         UniqueConstraint("team_id", "name"),
         ForeignKeyConstraint(
             ["team_id", "workspace_id"], ["team.id", "team.workspace_id"]
@@ -130,7 +122,7 @@ class AgentRow(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     workspace_id: Mapped[str] = mapped_column(
-        String, ForeignKey("workspace.id"), nullable=False
+        String, ForeignKey("workspace.id"), primary_key=True
     )
     team_id: Mapped[str] = mapped_column(String, nullable=False)
     name: Mapped[str] = mapped_column(String, nullable=False)
@@ -146,7 +138,6 @@ class ScheduleRow(Base):
 
     __tablename__ = "schedule"
     __table_args__ = (
-        UniqueConstraint("id", "workspace_id"),
         ForeignKeyConstraint(
             ["agent_id", "workspace_id"], ["agent.id", "agent.workspace_id"]
         ),
@@ -155,7 +146,7 @@ class ScheduleRow(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     workspace_id: Mapped[str] = mapped_column(
-        String, ForeignKey("workspace.id"), nullable=False
+        String, ForeignKey("workspace.id"), primary_key=True
     )
     agent_id: Mapped[str] = mapped_column(String, nullable=False)
     cron: Mapped[str | None] = mapped_column(String, nullable=True)
@@ -182,7 +173,7 @@ class ScheduleCursorRow(Base):
 
     schedule_id: Mapped[str] = mapped_column(String, primary_key=True)
     workspace_id: Mapped[str] = mapped_column(
-        String, ForeignKey("workspace.id"), nullable=False
+        String, ForeignKey("workspace.id"), primary_key=True
     )
     slot_utc: Mapped[str] = mapped_column(String, nullable=False)
     slot_local: Mapped[str] = mapped_column(String, nullable=False)
@@ -200,7 +191,6 @@ class WakeRow(Base):
 
     __tablename__ = "wake"
     __table_args__ = (
-        UniqueConstraint("id", "workspace_id"),
         UniqueConstraint("schedule_id", "slot"),
         ForeignKeyConstraint(
             ["agent_id", "workspace_id"], ["agent.id", "agent.workspace_id"]
@@ -219,7 +209,7 @@ class WakeRow(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     workspace_id: Mapped[str] = mapped_column(
-        String, ForeignKey("workspace.id"), nullable=False
+        String, ForeignKey("workspace.id"), primary_key=True
     )
     agent_id: Mapped[str] = mapped_column(String, nullable=False)
     source: Mapped[str] = mapped_column(String, nullable=False)
@@ -245,7 +235,6 @@ class RunRow(Base):
 
     __tablename__ = "run"
     __table_args__ = (
-        UniqueConstraint("id", "workspace_id"),
         ForeignKeyConstraint(
             ["wake_id", "workspace_id"], ["wake.id", "wake.workspace_id"]
         ),
@@ -264,7 +253,7 @@ class RunRow(Base):
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     workspace_id: Mapped[str] = mapped_column(
-        String, ForeignKey("workspace.id"), nullable=False
+        String, ForeignKey("workspace.id"), primary_key=True
     )
     team_id: Mapped[str] = mapped_column(String, nullable=False)
     agent_id: Mapped[str] = mapped_column(String, nullable=False)

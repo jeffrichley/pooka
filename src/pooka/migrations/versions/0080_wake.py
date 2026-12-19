@@ -33,7 +33,9 @@ def upgrade() -> None:
             ["workspace.id"],
             name=op.f("fk_schedule_cursor_workspace_id_workspace"),
         ),
-        sa.PrimaryKeyConstraint("schedule_id", name=op.f("pk_schedule_cursor")),
+        sa.PrimaryKeyConstraint(
+            "schedule_id", "workspace_id", name=op.f("pk_schedule_cursor")
+        ),
     )
     op.create_table(
         "wake",
@@ -76,8 +78,7 @@ def upgrade() -> None:
             ["workspace.id"],
             name=op.f("fk_wake_workspace_id_workspace"),
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_wake")),
-        sa.UniqueConstraint("id", "workspace_id", name=op.f("uq_wake_id_workspace_id")),
+        sa.PrimaryKeyConstraint("id", "workspace_id", name=op.f("pk_wake")),
         sa.UniqueConstraint(
             "schedule_id", "slot", name=op.f("uq_wake_schedule_id_slot")
         ),

@@ -28,8 +28,7 @@ def upgrade() -> None:
             ["workspace.id"],
             name=op.f("fk_team_workspace_id_workspace"),
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_team")),
-        sa.UniqueConstraint("id", "workspace_id", name=op.f("uq_team_id_workspace_id")),
+        sa.PrimaryKeyConstraint("id", "workspace_id", name=op.f("pk_team")),
         sa.UniqueConstraint(
             "workspace_id", "name", name=op.f("uq_team_workspace_id_name")
         ),
@@ -54,10 +53,7 @@ def upgrade() -> None:
             ["workspace.id"],
             name=op.f("fk_team_version_workspace_id_workspace"),
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_team_version")),
-        sa.UniqueConstraint(
-            "id", "workspace_id", name=op.f("uq_team_version_id_workspace_id")
-        ),
+        sa.PrimaryKeyConstraint("id", "workspace_id", name=op.f("pk_team_version")),
         sa.UniqueConstraint(
             "team_id", "version", name=op.f("uq_team_version_team_id_version")
         ),
@@ -79,10 +75,7 @@ def upgrade() -> None:
             ["workspace.id"],
             name=op.f("fk_agent_workspace_id_workspace"),
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_agent")),
-        sa.UniqueConstraint(
-            "id", "workspace_id", name=op.f("uq_agent_id_workspace_id")
-        ),
+        sa.PrimaryKeyConstraint("id", "workspace_id", name=op.f("pk_agent")),
         sa.UniqueConstraint("team_id", "name", name=op.f("uq_agent_team_id_name")),
     )
     op.create_table(
@@ -108,8 +101,5 @@ def upgrade() -> None:
             ["workspace.id"],
             name=op.f("fk_schedule_workspace_id_workspace"),
         ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_schedule")),
-        sa.UniqueConstraint(
-            "id", "workspace_id", name=op.f("uq_schedule_id_workspace_id")
-        ),
+        sa.PrimaryKeyConstraint("id", "workspace_id", name=op.f("pk_schedule")),
     )

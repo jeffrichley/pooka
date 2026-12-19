@@ -323,8 +323,8 @@ async def claim_wakes(
 
 
 async def _require(session: AsyncSession, workspace_id: str, wake_id: str) -> WakeRow:
-    row = await session.get(WakeRow, wake_id)
-    if row is None or row.workspace_id != workspace_id:
+    row = await session.get(WakeRow, (wake_id, workspace_id))
+    if row is None:
         message = f"no wake {wake_id!r}"
         raise WakeNotFoundError(message)
     return row
@@ -546,7 +546,7 @@ async def set_cursor(
         schedule_id: The Schedule.
         slot: The slot.
     """
-    row = await session.get(ScheduleCursorRow, schedule_id)
+    row = await session.get(ScheduleCursorRow, (schedule_id, workspace_id))
     if row is None:
         session.add(
             ScheduleCursorRow(
