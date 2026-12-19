@@ -257,7 +257,7 @@ class RunRow(Base):
         ),
         CheckConstraint(
             "outcome IS NULL OR outcome IN "
-            "('succeeded', 'failed', 'capped', 'rate-limited', 'refused')",
+            "('succeeded', 'failed', 'interrupted', 'capped', 'rate-limited', 'refused')",
             name="outcome_known",
         ),
     )

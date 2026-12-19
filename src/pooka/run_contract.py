@@ -21,7 +21,8 @@ the supervisor keeps only its tail, and only when a Run does not succeed.
 
 **Exit code.** The worker's exit code says how the Run ended (`ExitCode`). The exit code
 decides the outcome; the `result` event supplies the numbers. A worker that exits 0
-without a `result` event, exits with an unknown code, or dies on a signal ended `failed`.
+without a `result` event or exits with an unknown code ends `failed`; one that dies on a
+signal was cut off and ends `interrupted` (the scheduler retries it once).
 The supervisor overrides all of this with `capped` when it ended the Run for the
 wall-clock cap.
 
@@ -37,8 +38,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from pooka.shape import Caps, Continuity
 
-Outcome = Literal["succeeded", "failed", "capped", "rate-limited", "refused"]
-"""How a Run ended. A Run still going has no outcome."""
+Outcome = Literal[
+    "succeeded", "failed", "interrupted", "capped", "rate-limited", "refused"
+]
+"""How a Run ended. A Run still going has no outcome. `interrupted` is never sent by a
+worker: the supervisor and the scheduler record it when a Run was cut off (a worker that
+died on a signal, a server stop or crash)."""
 
 AuthMode = Literal["api_key", "plan"]
 """How the Workspace pays for the model. Same values as `core.workspace.AuthMode`; the
@@ -82,9 +87,13 @@ def outcome_for_exit_code(code: int | None) -> Outcome:
         code: The exit code, or `None` if it never exited normally.
 
     Returns:
-        The outcome. An unknown code, a signal death (negative) or `None` is `failed`.
+        The outcome. An unknown code or `None` is `failed`; a signal death (negative) is `interrupted`.
     """
-    return _OUTCOME_OF.get(code, "failed") if code is not None else "failed"
+    if code is None:
+        return "failed"
+    if code < 0:
+        return "interrupted"
+    return _OUTCOME_OF.get(code, "failed")
 
 
 PLAIN_PATH = "/usr/bin:/bin:/usr/sbin:/sbin"

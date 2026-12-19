@@ -49,7 +49,7 @@ When an **Agent** wakes or a **Chore** runs, on a clock, recurring or once.
 _Avoid_: Cron, timer
 
 **Wake**:
-The durable record that an **Agent** is to run, kept by the core from pending to claimed to finished (or dead); a **Schedule** firing writes one, and an **Agent** never acknowledges its own. A **Wake** that arrives while its **Agent** already has one waiting collapses into it, and missed **Schedule** slots collapse into one.
+The durable record that an **Agent** is to run, kept by the core from pending to claimed to finished (or dead); a **Schedule** firing writes one, and an **Agent** never acknowledges its own. A **Wake** that arrives while its **Agent** already has one waiting collapses into it, and missed **Schedule** slots collapse into one. A **Wake** whose **Run** is cut off (a crash, a worker that dies, a stop that outlasts its grace) is delivered once more; cut off a second time it is dead. A **Wake** whose **Run** hits the plan's rate limit goes back to pending, held until the limit lifts, and costs no attempt.
 _Avoid_: Trigger, event, ping
 
 **Check**:
@@ -65,7 +65,7 @@ Work a **Schedule** runs without a model, a tool call or a script, done as one *
 _Avoid_: Job, cron job, command
 
 **Run**:
-One wake of one **Agent**, or one **Chore**, from start to finish, with its transcript and cost.
+One wake of one **Agent**, or one **Chore**, from start to finish, with its transcript and cost. It ends succeeded, failed, capped, rate-limited, refused, or interrupted when something outside it (a crash, a stop) cut it off.
 _Avoid_: Job, session, execution
 
 **Run supervisor**:
