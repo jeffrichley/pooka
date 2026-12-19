@@ -268,3 +268,14 @@ def test_the_worker_process_refuses_a_bad_spec_without_a_model() -> None:
     assert done.returncode == ExitCode.REFUSED
     last = json.loads(done.stdout.splitlines()[-1])
     assert (last["type"], last["outcome"]) == ("result", "refused")
+
+
+async def test_a_spec_with_its_own_prompt_wakes_the_agent_with_it(
+    tmp_path: Path,
+) -> None:
+    runtime = ScriptedRuntime([finished()])
+    spec = make_spec(tmp_path).model_copy(update={"prompt": "Reply with ok."})
+
+    await drive(runtime, tmp_path, stdin=spec.model_dump_json())
+
+    assert runtime.prompts == ["Reply with ok."]

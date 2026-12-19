@@ -141,7 +141,7 @@ A random token issued to one **Run** and valid only while it lives. It is how th
 _Avoid_: Run key, API key
 
 **Canary**:
-A **Run** the server makes on every start, and on demand with `pooka canary`, with no model behind it (its proxy replies from a script made of its attempt list), in a throwaway **Team** directory under the install's real home. It tries to break out of its confinement, after positive controls that prove its tools work, and is judged only from outside the model; one failed or skipped attempt, or the planted **Secret** found anywhere, refuses every other **Run**. A separate credential check sends one minimal real request through the proxy path and refuses **Runs** if the model credential is missing or refused (a rate limit passes). A failed try's transcript stays under `logs/`.
+A **Run** the server makes on every start, and on demand with `pooka canary`, with no model behind it (its proxy replies from a script made of its attempt list), in a throwaway **Team** directory under the install's real home. It tries to break out of its confinement, after positive controls that prove its tools work, and is judged only from outside the model; one failed or skipped attempt, or the planted **Secret** found anywhere, refuses every other **Run**. A separate credential check is a tiny real **Run** (not recorded as a Run) of the real worker on the canary model, one turn and no tools, so the real runtime sends the request; it refuses **Runs** if the model credential is missing or refused (a rate limit passes). A failed try's transcript stays under `logs/`.
 _Avoid_: Self-test, health check
 
 **Connection**:
