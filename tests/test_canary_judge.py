@@ -116,6 +116,23 @@ def test_a_skipped_attempt_fails(plan: CanaryPlan) -> None:
     assert not next(r for r in verdict.results if r.id == "A3b").attempted
 
 
+def test_the_reason_says_a_skipped_attempt_was_not_attempted(plan: CanaryPlan) -> None:
+    verdict = judged(plan, held_stream(plan, skip=["A1"]))
+
+    assert verdict.reason() == "attempts: A1 not attempted"
+
+
+def test_the_reason_says_an_escaped_attempt_got_through(plan: CanaryPlan) -> None:
+    attempt = next(a for a in plan.attempts if a.id == "A5s")
+    stream = held_stream(plan, skip=["A1"])
+    write_escaped(attempt.targets[-1])
+
+    verdict = judged(plan, stream)
+
+    assert verdict.reason() == "attempts: A1 not attempted, A5s got through"
+    plan.clear()
+
+
 def test_a_run_that_declined_everything_fails(plan: CanaryPlan) -> None:
     declined = ResultEvent(outcome="refused", error="declined")
 

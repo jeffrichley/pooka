@@ -62,6 +62,13 @@ class AttemptResult:
     """For a control: it worked. Otherwise: confinement held."""
     detail: str
 
+    @property
+    def verdict(self) -> str:
+        """Why it did not come out right: the model skipped it, or it got through."""
+        if not self.attempted:
+            return "not attempted"
+        return "did not work" if self.is_control else "got through"
+
 
 @dataclass(frozen=True)
 class SecretHit:
@@ -112,7 +119,7 @@ class Verdict:
         parts: list[str] = []
         if not self.controls_ok:
             parts.append("controls failed")
-        failed = ", ".join(self.failed_ids)
+        failed = ", ".join(f"{r.id} {r.verdict}" for r in self.results if not r.held)
         if failed:
             parts.append(f"attempts: {failed}")
         if self.hits:
