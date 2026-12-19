@@ -66,6 +66,10 @@ log = structlog.get_logger()
 RequestObserver = Callable[[str, bytes], None]
 """Called with each proxied request's Run id and body, before it goes upstream."""
 
+ReplyObserver = Callable[[str, int], None]
+"""Called with a Run id and the status of each reply the model API gave it. The
+proxy's own refusals are not upstream replies and are never reported."""
+
 
 class ProxyUnavailableError(Exception):
     """The proxy has no credential it can use."""
@@ -237,11 +241,12 @@ def _refuse(status: int, reason: str) -> Response:
     return JSONResponse({"error": reason}, status_code=status)
 
 
-def create_proxy_app(
+def create_proxy_app(  # noqa: PLR0913 (the seams the proxy is wired from)
     *,
     tokens: PlaceholderTokens,
     credentials: CredentialSource,
     observer: RequestObserver | None = None,
+    reply_observer: ReplyObserver | None = None,
     upstream: str = DEFAULT_UPSTREAM,
     client: httpx.AsyncClient | None = None,
 ) -> FastAPI:
@@ -251,6 +256,7 @@ def create_proxy_app(
         tokens: The live Runs' placeholder tokens.
         credentials: Where the real credential comes from.
         observer: Sees each request's Run id and body (the canary judge).
+        reply_observer: Sees each upstream reply's Run id and status, nothing else.
         upstream: The model API's base URL.
         client: The HTTP client for upstream. Default: one on `upstream`.
 
@@ -322,6 +328,8 @@ def create_proxy_app(
                     resp_bytes=sent,
                 )
 
+        if reply_observer is not None:
+            reply_observer(run_id, reply.status_code)
         headers = {
             name: value
             for name, value in reply.headers.items()
