@@ -139,7 +139,7 @@ async def serve(home: Home, config: Config, clock: Clock) -> None:
             tasks.start_soon(scheduler.serve, stop)
             await build_server(state, port=config.web_port).serve()
             stop.set()
-            await scheduler.join()
+            await scheduler.shutdown()
             proxy.should_exit = True
     finally:
         await state.close()

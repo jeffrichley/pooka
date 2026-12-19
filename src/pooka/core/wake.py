@@ -31,8 +31,7 @@ WakeState = Literal["pending", "claimed", "finished", "dead"]
 MAX_ATTEMPTS = 2
 """Deliveries a wake gets before it is dead: one try and one retry (spec #55, story 30).
 
-ADR 0003 says three; the spec, written later, says one retry. The spec wins. Redelivery
-itself is #81; this is the number it reads.
+ADR 0003 says three; the spec, written later, says one retry. The spec wins.
 """
 
 
@@ -396,6 +395,90 @@ async def release_wake(session: AsyncSession, workspace_id: str, wake_id: str) -
     row.claimed_at = None
     row.attempts = max(row.attempts - 1, 0)
     await session.flush()
+
+
+async def interrupt_wake(
+    session: AsyncSession,
+    workspace_id: str,
+    wake_id: str,
+    *,
+    now: datetime,
+    error: str,
+) -> WakeState:
+    """Deal with a claimed wake whose Run was cut off, by a crash or a stop.
+
+    The wake goes back to pending to be delivered again, unless it has used its
+    `MAX_ATTEMPTS` deliveries: then it is dead, and says why.
+
+    Args:
+        session: The open transaction.
+        workspace_id: Which Workspace.
+        wake_id: The wake.
+        now: The time.
+        error: Why the Run was cut off.
+
+    Returns:
+        The wake's new state: `pending` or `dead`.
+
+    Raises:
+        WakeNotFoundError: If this Workspace has no such wake.
+    """
+    row = await _require(session, workspace_id, wake_id)
+    state: WakeState = "pending"
+    if row.attempts >= MAX_ATTEMPTS:
+        state = "dead"
+        row.finished_at = stamp(now)
+        row.error = f"{error}; interrupted {row.attempts} times"
+    else:
+        row.claimed_at = None
+    row.state = state
+    await session.flush()
+    return state
+
+
+async def defer_wake(
+    session: AsyncSession, workspace_id: str, wake_id: str, *, not_before: datetime
+) -> None:
+    """Hand a rate-limited wake back to pending, held until the limit lifts.
+
+    The attempt is not counted: the Run was turned away, not broken.
+
+    Args:
+        session: The open transaction.
+        workspace_id: Which Workspace.
+        wake_id: The wake.
+        not_before: The earliest time it may be claimed again.
+
+    Raises:
+        WakeNotFoundError: If this Workspace has no such wake.
+    """
+    row = await _require(session, workspace_id, wake_id)
+    row.state = "pending"
+    row.claimed_at = None
+    row.attempts = max(row.attempts - 1, 0)
+    row.not_before = stamp(not_before)
+    await session.flush()
+
+
+async def list_claimed_ids(session: AsyncSession, workspace_id: str) -> list[str]:
+    """List the ids of the wakes claimed and not yet settled, in id order.
+
+    Args:
+        session: The open transaction.
+        workspace_id: Which Workspace.
+
+    Returns:
+        The ids.
+    """
+    return list(
+        (
+            await session.execute(
+                select(WakeRow.id)
+                .where(WakeRow.workspace_id == workspace_id, WakeRow.state == "claimed")
+                .order_by(WakeRow.id)
+            )
+        ).scalars()
+    )
 
 
 async def count_in_flight(session: AsyncSession, workspace_id: str) -> int:

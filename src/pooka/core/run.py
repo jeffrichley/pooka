@@ -3,7 +3,7 @@
 The Run supervisor writes them (`create_run` when a worker starts, `finish_run` when it
 ends); the CLI and the web API read them. A Run still going has no `ended_at` and no
 `outcome`. After a crash of the server such a row stays that way until the scheduler's
-restart handling (#81) deals with it.
+restart handling (`interrupt_open_runs`) closes it as interrupted.
 """
 
 from datetime import datetime
@@ -183,6 +183,39 @@ async def finish_run(  # noqa: PLR0913 (a Run's end is these keyword fields)
             None if result.reset_at is None else result.reset_at.isoformat()
         )
     await session.flush()
+
+
+async def interrupt_open_runs(
+    session: AsyncSession, workspace_id: str, *, now: datetime, error: str
+) -> int:
+    """Close every Run still going as interrupted: the server that ran it is gone.
+
+    Args:
+        session: The open transaction.
+        workspace_id: Which Workspace.
+        now: When they are closed.
+        error: Why they were cut off.
+
+    Returns:
+        How many Runs were closed.
+    """
+    rows = (
+        (
+            await session.execute(
+                select(RunRow).where(
+                    RunRow.workspace_id == workspace_id, RunRow.ended_at.is_(None)
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for row in rows:
+        row.ended_at = now.isoformat()
+        row.outcome = "interrupted"
+        row.error = error
+    await session.flush()
+    return len(rows)
 
 
 async def get_run(session: AsyncSession, workspace_id: str, run_id: str) -> Run:

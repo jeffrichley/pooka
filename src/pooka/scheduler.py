@@ -12,9 +12,15 @@ Each tick, driven by the injected clock:
 3. **Starting.** Each claimed wake starts a Run through the Run supervisor, and the wake
    finishes when the Run does.
 
-Seams for the restart work (#81): `_settle` is where a Run's outcome decides its wake
-(a rate-limited Run goes back to pending), `MAX_ATTEMPTS` and `attempts` say when a
-redelivered wake is dead, and `serve` returns on `stop` while `join` waits out the Runs.
+Surviving the server (#81):
+
+- **Start-up** (`recover`): a Run left open by a crash is closed as interrupted, and its
+  claimed wake is delivered again, or is dead if it has used `MAX_ATTEMPTS` deliveries.
+  A Run cut off by a worker crash is settled the same way.
+- **Rate limit**: a rate-limited Run sends its wake back to pending, held until the
+  reset time, and the attempt is not counted. No Decision.
+- **Shutdown** (`shutdown`): no wake is claimed; Runs in flight get the grace, then are
+  killed and marked interrupted.
 """
 
 import asyncio
@@ -28,14 +34,17 @@ import structlog
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from pooka.clock import Clock
-from pooka.core.run import Run
+from pooka.core.run import Run, interrupt_open_runs
 from pooka.core.team import TeamNotFoundError
 from pooka.core.wake import (
     ScheduleDue,
     Wake,
     claim_wakes,
+    defer_wake,
     finish_wake,
+    interrupt_wake,
     kill_wake,
+    list_claimed_ids,
     list_schedules,
     release_wake,
     set_cursor,
@@ -53,6 +62,12 @@ TICK_SECONDS = 1.0
 """How often the loop looks at the clock when nothing else wakes it."""
 
 SCHEDULE_SOURCE = "schedule"
+
+SHUTDOWN_GRACE_SECONDS = 300.0
+"""How long stopping the server lets running Runs finish before killing them (5 minutes)."""
+
+RATE_LIMIT_BACKOFF = timedelta(minutes=5)
+"""How long a rate-limited wake waits when its Run did not record a reset time."""
 
 
 class RunStarter(Protocol):
@@ -86,6 +101,7 @@ class Scheduler:
         max_concurrent_runs: int,
         tick_seconds: float = TICK_SECONDS,
         new_id: Callable[[], str] = lambda: uuid.uuid4().hex,
+        shutdown_grace: float = SHUTDOWN_GRACE_SECONDS,
     ) -> None:
         """Wire the scheduler.
 
@@ -98,6 +114,7 @@ class Scheduler:
             max_concurrent_runs: How many Runs may be in flight at once.
             tick_seconds: How long the loop sleeps between ticks.
             new_id: Makes wake ids.
+            shutdown_grace: Seconds `shutdown` lets Runs finish before killing them.
         """
         self._db = db
         self._workspace_id = workspace_id
@@ -109,30 +126,64 @@ class Scheduler:
         self._new_id = new_id
         self._tasks: set[asyncio.Task[None]] = set()
         self._woken = asyncio.Event()
+        self._shutdown_grace = shutdown_grace
+        self._stopping = False
+        self._ticking = asyncio.Lock()
+
+    async def recover(self) -> None:
+        """Settle what a crash or stop left behind. Call once, before the first tick.
+
+        Every Run still open is closed as interrupted. Every claimed wake is then
+        delivered again, or is dead if this was its last delivery.
+        """
+        now = self._clock.now()
+        async with self._db.begin() as session:
+            closed = await interrupt_open_runs(
+                session,
+                self._workspace_id,
+                now=now,
+                error="the server stopped while it was running",
+            )
+            for wake_id in await list_claimed_ids(session, self._workspace_id):
+                state = await interrupt_wake(
+                    session,
+                    self._workspace_id,
+                    wake_id,
+                    now=now,
+                    error="its Run was interrupted",
+                )
+                log.info("wake.interrupted", wake=wake_id, now=state)
+        if closed:
+            log.warning("run.interrupted_by_restart", runs=closed)
+        self._woken.set()
 
     async def tick(self) -> None:
         """Do one pass: write the wakes that are due, then claim and start what may run."""
-        await self._write_wakes()
-        if not self._gate.status().allowed:
-            return
-        async with self._db.begin() as session:
-            claimed = await claim_wakes(
-                session,
-                self._workspace_id,
-                now=self._clock.now(),
-                max_concurrent=self._max,
-            )
-        for wake in claimed:
-            task = asyncio.create_task(self._execute(wake))
-            self._tasks.add(task)
-            task.add_done_callback(self._tasks.discard)
+        async with self._ticking:
+            if self._stopping:
+                return
+            await self._write_wakes()
+            if not self._gate.status().allowed:
+                return
+            async with self._db.begin() as session:
+                claimed = await claim_wakes(
+                    session,
+                    self._workspace_id,
+                    now=self._clock.now(),
+                    max_concurrent=self._max,
+                )
+            for wake in claimed:
+                task = asyncio.create_task(self._execute(wake))
+                self._tasks.add(task)
+                task.add_done_callback(self._tasks.discard)
 
     async def serve(self, stop: asyncio.Event) -> None:
-        """Tick until `stop` is set. Runs already started are left going: see `join`.
+        """Recover, then tick until `stop` is set. Runs already started go on: see `shutdown`.
 
         Args:
             stop: Set to end the loop; no further wake is written or claimed.
         """
+        await self.recover()
         while not stop.is_set():
             try:
                 await self.tick()
@@ -153,6 +204,22 @@ class Scheduler:
         """Wait for every Run in flight to end."""
         while self._tasks:
             await asyncio.gather(*self._tasks, return_exceptions=True)
+
+    async def shutdown(self) -> None:
+        """Stop for good: claim nothing more, give Runs the grace, then kill the rest.
+
+        Runs that outlast the grace are cancelled, which kills their workers and ends
+        them `interrupted`; their wakes are then settled as after a crash.
+        """
+        async with self._ticking:
+            self._stopping = True
+        tasks = set(self._tasks)
+        if tasks:
+            _, running = await asyncio.wait(tasks, timeout=self._shutdown_grace)
+            for task in running:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        await self.recover()
 
     async def _write_wakes(self) -> None:
         now = self._clock.now()
@@ -216,17 +283,35 @@ class Scheduler:
             await self._kill(wake, str(error))
         except Exception as error:
             log.exception("scheduler.run_crashed", wake=wake.id)
-            await self._kill(wake, f"the Run could not be supervised: {error}")
+            await self._interrupt(wake, f"the Run could not be supervised: {error}")
         else:
             await self._settle(wake, run)
         self._woken.set()
 
     async def _settle(self, wake: Wake, run: Run) -> None:
-        """Decide a wake's end from how its Run ended. Rate-limit requeue joins here (#81)."""
+        """Decide a wake's end from how its Run ended."""
         log.info("wake.finished", wake=wake.id, outcome=run.outcome)
+        if run.outcome == "interrupted":
+            await self._interrupt(wake, "its Run was interrupted")
+        elif run.outcome == "rate-limited":
+            reset = run.rate_limit_reset_at or self._clock.now() + RATE_LIMIT_BACKOFF
+            async with self._db.begin() as session:
+                await defer_wake(session, self._workspace_id, wake.id, not_before=reset)
+        else:
+            async with self._db.begin() as session:
+                await finish_wake(
+                    session, self._workspace_id, wake.id, now=self._clock.now()
+                )
+
+    async def _interrupt(self, wake: Wake, error: str) -> None:
+        """Its Run was cut off: deliver the wake again, or kill it on the second time."""
         async with self._db.begin() as session:
-            await finish_wake(
-                session, self._workspace_id, wake.id, now=self._clock.now()
+            await interrupt_wake(
+                session,
+                self._workspace_id,
+                wake.id,
+                now=self._clock.now(),
+                error=error,
             )
 
     async def _release(self, wake: Wake) -> None:
