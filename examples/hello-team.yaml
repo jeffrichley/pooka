@@ -1,0 +1,37 @@
+name: hello
+agents:
+- id: lead
+  name: lead
+  lead: true
+  instructions: |-
+    You lead the hello Team. When the Person talks to you, answer briefly and say what
+    the scribe has been writing to notes.md.
+  model: claude-sonnet-4-5
+  continuity: resume
+  shell: false
+  network_allowlist: []
+  caps:
+    turns: 30
+    wall_clock_seconds: 1200
+  compaction_window: 250000
+  schedules: []
+- id: scribe
+  name: scribe
+  lead: false
+  instructions: |-
+    Open notes.md in your working folder (create it if it is missing). Add one line to
+    the end: the current time, a dash, and a one-line note about anything you noticed.
+    Keep every earlier line as it is. Do nothing else.
+  model: claude-haiku-4-5
+  continuity: fresh
+  shell: false
+  network_allowlist: []
+  caps:
+    turns: 30
+    wall_clock_seconds: 1200
+  compaction_window: 250000
+  schedules:
+  - id: scribe-every-5-minutes
+    cron: '*/5 * * * *'
+    skip_if_late: false
+    grace_seconds: 900

@@ -6,6 +6,7 @@ from pathlib import Path
 import anyio
 import httpx
 import pytest
+import yaml
 from click.testing import Result
 from typer.testing import CliRunner
 
@@ -87,6 +88,30 @@ def test_import_then_export_round_trips(
     assert [a.name for a in again.agents] == [a.name for a in original.agents]
     assert again.agents[1].instructions == original.agents[1].instructions
     assert again.agents[1].schedules[0].cron == "*/5 * * * *"
+
+
+def test_the_example_team_imports_and_exports_exactly_as_written(
+    cli: CliRunner, served: Home
+) -> None:
+    example = Path(__file__).parent.parent / "examples" / "hello-team.yaml"
+
+    imported = run(cli, served, "import", str(example))
+    exported = run(cli, served, "export", "hello")
+
+    assert imported.exit_code == 0
+    assert yaml.safe_load(exported.output) == yaml.safe_load(example.read_text())
+
+
+def test_the_example_team_has_a_lead_and_a_scribe_that_wakes_every_five_minutes() -> (
+    None
+):
+    example = Path(__file__).parent.parent / "examples" / "hello-team.yaml"
+
+    lead, scribe = load_shape(example.read_text()).agents
+
+    assert (lead.lead, lead.continuity, lead.schedules) == (True, "resume", [])
+    assert [s.cron for s in scribe.schedules] == ["*/5 * * * *"]
+    assert scribe.shell is False
 
 
 def test_export_to_a_file_can_be_imported_into_another_install(
