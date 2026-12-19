@@ -12,10 +12,12 @@ from pooka.db.migrate import DatabaseNewerError, current_revision, head_revision
 from pooka.home import Home
 from pooka.init import init_home
 from pooka.startup import (
+    CHECKS_RUNNING,
     AlreadyServingError,
     RunsStatus,
     ServeLock,
     prepare,
+    run_preflights,
 )
 
 pytestmark = pytest.mark.anyio
@@ -246,4 +248,39 @@ async def test_a_crashing_check_refuses_runs_but_not_the_server(install: Home) -
     )
 
     assert state.health().runs.allowed is False
+    await state.close()
+
+
+async def test_health_says_checks_are_running_until_they_finish(install: Home) -> None:
+    state = await prepare(
+        install, Config.defaults(dev=True, timezone="UTC"), FakeClock()
+    )
+    state.runs.refuse(CHECKS_RUNNING)
+    during: list[RunsStatus] = []
+
+    async def canary(_home: Home, _config: Config) -> str | None:
+        during.append(state.health().runs)
+        return None
+
+    await run_preflights(state, [canary])
+
+    assert during == [RunsStatus(allowed=False, reason=CHECKS_RUNNING)]
+    assert state.health().runs.allowed is True
+    await state.close()
+
+
+async def test_a_failed_check_replaces_the_checks_running_reason(
+    install: Home,
+) -> None:
+    state = await prepare(
+        install, Config.defaults(dev=True, timezone="UTC"), FakeClock()
+    )
+    state.runs.refuse(CHECKS_RUNNING)
+
+    async def canary(_home: Home, _config: Config) -> str | None:
+        return "canary failed: nope"
+
+    await run_preflights(state, [canary])
+
+    assert state.health().runs.reason == "canary failed: nope"
     await state.close()

@@ -22,7 +22,13 @@ from pooka.proxy import (
 )
 from pooka.sandbox import SeatbeltProbe, sandbox_preflight
 from pooka.scheduler import Scheduler
-from pooka.startup import Preflight, ServerState, prepare
+from pooka.startup import (
+    CHECKS_RUNNING,
+    Preflight,
+    ServerState,
+    prepare,
+    run_preflights,
+)
 from pooka.supervisor import RunSupervisor
 from pooka.web import create_app
 
@@ -114,7 +120,8 @@ async def serve(home: Home, config: Config, clock: Clock) -> None:
         AlreadyServingError: If another `pooka serve` holds the home.
         DatabaseNewerError: If the database is newer than this code.
     """
-    state = await prepare(home, config, clock, preflights=PREFLIGHTS)
+    state = await prepare(home, config, clock)
+    state.runs.refuse(CHECKS_RUNNING)
     store = SqliteSecretStore(
         KeychainKeyStore(), service=keychain_service(config.install_name, home)
     )
@@ -141,7 +148,10 @@ async def serve(home: Home, config: Config, clock: Clock) -> None:
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(proxy.serve)
             tasks.start_soon(scheduler.serve, stop)
+            checks = asyncio.create_task(run_preflights(state, PREFLIGHTS))
             await build_server(state, port=config.web_port).serve()
+            checks.cancel()
+            await asyncio.gather(checks, return_exceptions=True)
             stop.set()
             await scheduler.shutdown()
             proxy.should_exit = True

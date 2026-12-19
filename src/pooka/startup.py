@@ -9,7 +9,9 @@
 
 `prepare` runs steps 1 to 5. Steps 4 and 5 are not built here: each is a `Preflight`
 handed to `prepare`, and the first one that gives a reason refuses Runs. The server stays
-up and says why through `/api/health`. Step 6 belongs to `pooka.serve`.
+up and says why through `/api/health`. Step 6 belongs to `pooka.serve`, which starts the
+listeners first and runs steps 4 and 5 (`run_preflights`) behind them, so health answers
+during the canary with Runs refused.
 """
 
 import fcntl
@@ -120,6 +122,10 @@ class RunsGate:
         """
         self._reason = reason
 
+    def allow(self) -> None:
+        """Allow Runs again: the start-up checks passed."""
+        self._reason = None
+
     def status(self) -> RunsStatus:
         """Say whether Runs are allowed.
 
@@ -127,6 +133,10 @@ class RunsGate:
             The status, with the reason when refused.
         """
         return RunsStatus(allowed=self._reason is None, reason=self._reason)
+
+
+CHECKS_RUNNING = "start-up checks running (the canary can take up to 15 minutes)"
+"""Why Runs are refused while steps 4 and 5 have not finished."""
 
 
 @dataclass
@@ -236,13 +246,26 @@ async def prepare(
         workspace_id=await ensure_workspace(db, config, new_id),
         lock=lock,
     )
+    await run_preflights(state, preflights)
+    return state
+
+
+async def run_preflights(state: ServerState, preflights: Sequence[Preflight]) -> None:
+    """Run start-up steps 4 and 5, then allow Runs or refuse them with the reason.
+
+    Args:
+        state: The started server. A caller that serves while this runs refuses Runs
+            first (`CHECKS_RUNNING`), so no Run starts before the checks pass.
+        preflights: The checks, in order. The first to give a reason refuses Runs and
+            the rest are skipped.
+    """
     for preflight in preflights:
         try:
-            reason = await preflight(home, config)
+            reason = await preflight(state.home, state.config)
         except Exception as error:
             reason = f"start-up check crashed: {error}"
         if reason is not None:
             state.runs.refuse(reason)
             log.warning("runs.refused", reason=reason)
-            break
-    return state
+            return
+    state.runs.allow()

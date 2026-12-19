@@ -57,6 +57,11 @@ CANARY_UNAVAILABLE = "canary could not run"
 
 LOOPBACK = "127.0.0.1"
 
+NO_CREDENTIAL_ADVICE = (
+    "no model credential: run `pooka secret set model-credential`, "
+    "then `pooka service restart`"
+)
+
 CANARY_TURNS = 60
 CANARY_BUDGET_USD = 2.0
 CANARY_WALL_CLOCK_SECONDS = 900
@@ -213,7 +218,7 @@ async def run_canary(  # noqa: PLR0913 (the canary's seams)
     try:
         credential = await credentials.current()
     except ProxyUnavailableError as error:
-        raise CanaryUnavailableError(str(error)) from error
+        raise CanaryUnavailableError(NO_CREDENTIAL_ADVICE) from error
     plan = make_plan(home, new_hex)
     run_id = f"canary-{new_hex(8)}"
     tokens = PlaceholderTokens()

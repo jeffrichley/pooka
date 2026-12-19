@@ -231,8 +231,11 @@ async def test_a_missing_model_credential_means_the_canary_cannot_run(
             message = "none"
             raise ProxyUnavailableError(message)
 
-    with pytest.raises(CanaryUnavailableError):
+    with pytest.raises(CanaryUnavailableError) as raised:
         await run_canary(install, config, NoCredential(), environ={})
+
+    assert "pooka secret set model-credential" in str(raised.value)
+    assert "pooka service restart" in str(raised.value)
 
 
 async def test_the_real_launch_gives_the_worker_a_minimal_environment_and_reads_events(
