@@ -14,6 +14,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Integer,
+    LargeBinary,
     MetaData,
     String,
     UniqueConstraint,
@@ -46,6 +47,17 @@ class WorkspaceRow(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True)
     auth_mode: Mapped[str] = mapped_column(String)
     timezone: Mapped[str] = mapped_column(String)
+
+
+class SecretRow(Base):
+    """One Secret: its name and its ciphertext, never the plaintext."""
+
+    __tablename__ = "secret"
+    __table_args__ = (ForeignKeyConstraint(["workspace_id"], ["workspace.id"]),)
+
+    workspace_id: Mapped[str] = mapped_column(String, primary_key=True)
+    name: Mapped[str] = mapped_column(String, primary_key=True)
+    ciphertext: Mapped[bytes] = mapped_column(LargeBinary)
 
 
 class PersonRow(Base):

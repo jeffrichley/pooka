@@ -47,6 +47,7 @@ async def test_health_needs_no_sign_in_and_reports_runs_allowed(install: Home) -
         "up": True,
         "migrated": True,
         "runs": {"allowed": True, "reason": None},
+        "auth_mode": "api_key",
     }
     await state.close()
 

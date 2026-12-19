@@ -8,7 +8,9 @@ from pathlib import Path
 
 import pytest
 
+from helpers_secrets import MemoryKeyStore
 from pooka.core.person import get_person, sign_in, unbind_person
+from pooka.core.secrets import SecretNotFoundError, SqliteSecretStore
 from pooka.core.team import TeamNotFoundError, export_team, import_team, list_teams
 from pooka.core.workspace import (
     AuthMode,
@@ -66,6 +68,34 @@ async def test_a_write_in_one_workspace_leaves_the_other_alone(db: Database) -> 
         b = await get_workspace(session, "ws-b")
 
     assert (a.auth_mode, b.auth_mode) == ("plan", "api_key")
+
+
+async def test_secrets_are_per_workspace(db: Database) -> None:
+    await two_workspaces(db)
+    store = SqliteSecretStore(MemoryKeyStore(), service="svc")
+
+    async with db.begin() as session:
+        await store.set(session, "ws-a", "k", "a-value")
+        await store.set(session, "ws-b", "k", "b-value")
+    async with db.begin() as session:
+        await store.set(session, "ws-a", "k", "a-changed")
+    async with db.begin() as session:
+        a = await store.get(session, "ws-a", "k")
+        b = await store.get(session, "ws-b", "k")
+        with pytest.raises(SecretNotFoundError):
+            await store.get(session, "ws-missing", "k")
+
+    assert (a, b) == ("a-changed", "b-value")
+
+
+async def test_a_secret_cannot_belong_to_a_missing_workspace(db: Database) -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    store = SqliteSecretStore(MemoryKeyStore(), service="svc")
+
+    with pytest.raises(IntegrityError):
+        async with db.begin() as session:
+            await store.set(session, "ws-missing", "k", "v")
 
 
 async def test_an_unknown_workspace_is_refused(db: Database) -> None:

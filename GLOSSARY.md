@@ -10,6 +10,10 @@ Pooka is a small team of AI agents you own. It does recurring work while you're 
 Everything one owner runs in Pooka: their **Person**, **Teams**, **Tool pack** access and spend.
 _Avoid_: Account, tenant, org
 
+**Install**:
+One running copy of Pooka on a host: its own home, **Workspace**, ports and launchd label. A dev **Install** runs beside the dogfood one, and `pooka init` refuses an **Install** whose ports or label another one on the host already uses.
+_Avoid_: Instance, deployment, environment
+
 **Person**:
 The human a **Workspace** belongs to, who talks to **Leads** and answers **Decisions**.
 _Avoid_: User, owner, operator
@@ -111,6 +115,10 @@ _Avoid_: Plugin, integration, skill
 **Secret**:
 A credential the **Person** gives a **Workspace** for its **Tool packs**; it can be replaced or deleted but never shown again, and never appears in a conversation, a **Decision** or a transcript.
 _Avoid_: Password, key, token
+
+**Auth mode**:
+How a **Workspace**'s Runs reach the model: with a Console API key (`api_key`) or with the Person's Max plan token (`plan`). The model credential is a **Secret**, kept encrypted with a key held in the host's Keychain.
+_Avoid_: Login mode, credential type
 
 **Connection**:
 A **Tool pack**'s link to an outside account for a **Workspace**, made of **Secrets** and settings, with a test that says whether it works; every **Team** granted that **Tool pack** shares it.

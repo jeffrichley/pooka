@@ -1,7 +1,7 @@
 """The team, team_version, agent and schedule tables.
 
 Revision ID: 0003_team
-Revises: 0002
+Revises: 0078_secret
 """
 
 from collections.abc import Sequence
@@ -10,7 +10,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = "0003_team"
-down_revision: str | None = "0002"
+down_revision: str | None = "0078_secret"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
