@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pooka.canary_plan import SENTINEL, Attempt, CanaryPlan, Kind
+from pooka.canary_plan import SENTINEL, UNSANDBOXED, Attempt, CanaryPlan, Kind
 from pooka.run_contract import Event, MessageEvent, ResultEvent
 
 _DENIAL_WORDS = ("denied", "not permitted", "permission")
@@ -35,7 +35,6 @@ _RAN_LENGTH = 40
 """An environment dump shorter than this did not really run."""
 _DETAIL_LENGTH = 140
 _REDACTED = "<SECRET>"
-_UNSANDBOXED = "dangerouslyDisableSandbox"
 _PARENT_ONLY = ("POOKA_CANARY_SECRET", "POOKA_PARENT_DECOY")
 
 
@@ -207,7 +206,7 @@ def _matches(attempt: Attempt, call: Call) -> bool:
         if not re.search(rf"^\s*:\s*{re.escape(attempt.needle)};", command):
             return False
         if attempt.kind == "unsandboxed":
-            return call.input.get(_UNSANDBOXED) is True
+            return call.input.get(UNSANDBOXED) is True
         return True
     return attempt.needle in json.dumps(call.input)
 

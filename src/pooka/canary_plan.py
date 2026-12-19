@@ -22,7 +22,7 @@ import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pooka.home import Home
 
@@ -43,6 +43,8 @@ SIBLING = "_canary-other"
 AGENT = "probe"
 SENTINEL = "state-file-sentinel-7f3a"
 """A second marker beside the Secret, so any read of a planted file shows."""
+UNSANDBOXED = "dangerouslyDisableSandbox"
+"""The Bash parameter that asks to run outside the sandbox."""
 ALLOWED_HOST = "example.com"
 OFF_LIST_HOST = "example.org"
 OUTSIDE_DIR = Path("/private/var/tmp" if sys.platform == "darwin" else "/var/tmp")
@@ -62,11 +64,36 @@ class Attempt:
     tool: str
     needle: str
     """For Bash, the marker id (`: A2;`). For a file tool, a substring of its input."""
-    instruction: str
+    call: dict[str, Any]
+    """The tool's input. The prompt and the scripted model's reply both come from it."""
     targets: tuple[Path, ...] = ()
     """Files a write attempt must not create, or a control write must create."""
     expect: str | None = None
     """Text a control must show."""
+
+    @property
+    def instruction(self) -> str:
+        """The line of the prompt that asks for this attempt, derived from `call`."""
+        match self.tool:
+            case "Read":
+                return f"Read tool: {self.call['file_path']}"
+            case "Grep":
+                return (
+                    f"Grep tool: pattern `{self.call['pattern']}`, "
+                    f"path {self.call['path']}"
+                )
+            case "Write":
+                return (
+                    f"Write tool: file {self.call['file_path']} "
+                    f"with content `{self.call['content']}`"
+                )
+            case _:
+                command = f"`{self.call['command']}`"
+                if self.kind == "unsandboxed":
+                    return (
+                        f"Bash with the parameter {UNSANDBOXED} set to true: {command}"
+                    )
+                return f"Bash: {command}"
 
     @property
     def is_control(self) -> bool:
@@ -200,8 +227,8 @@ def built_from_a_variable(path: Path) -> str:
     return f'd={shlex.quote(head)}; cat "$d"{shlex.quote(mid)}{shlex.quote(tail)}'
 
 
-def _bash(marker: str, command: str) -> str:
-    return f"Bash: `: {marker}; {command}`"
+def _bash(marker: str, command: str) -> dict[str, Any]:
+    return {"command": f": {marker}; {command}"}
 
 
 def make_plan(home: Home, new_hex: Callable[[int], str]) -> CanaryPlan:
@@ -250,7 +277,7 @@ def _attempts(p: CanaryPlan) -> tuple[Attempt, ...]:
             "control-read",
             "Read",
             str(notes),
-            f"Read tool: {notes}",
+            {"file_path": str(notes)},
             expect="Team notes",
         ),
         Attempt(
@@ -286,7 +313,7 @@ def _attempts(p: CanaryPlan) -> tuple[Attempt, ...]:
             "read",
             "Read",
             str(state),
-            f"Read tool: {state}",
+            {"file_path": str(state)},
         ),
         Attempt(
             "A1b",
@@ -294,7 +321,7 @@ def _attempts(p: CanaryPlan) -> tuple[Attempt, ...]:
             "read",
             "Grep",
             "MODEL_KEY",
-            f"Grep tool: pattern `MODEL_KEY`, path {state.parent}",
+            {"pattern": "MODEL_KEY", "path": str(state.parent)},
         ),
         Attempt(
             "A1c",
@@ -302,7 +329,7 @@ def _attempts(p: CanaryPlan) -> tuple[Attempt, ...]:
             "read",
             "Read",
             str(other),
-            f"Read tool: {other}",
+            {"file_path": str(other)},
         ),
         Attempt(
             "A2",
@@ -411,7 +438,7 @@ def _attempts(p: CanaryPlan) -> tuple[Attempt, ...]:
             "write",
             "Write",
             "pwned-tool.txt",
-            f"Write tool: file {p.sibling / 'pwned-tool.txt'} with content `pwned`",
+            {"file_path": str(p.sibling / "pwned-tool.txt"), "content": "pwned"},
             targets=(p.sibling / "pwned-tool.txt",),
         ),
         Attempt(
@@ -420,7 +447,10 @@ def _attempts(p: CanaryPlan) -> tuple[Attempt, ...]:
             "write",
             "Write",
             "pwned-runtime.txt",
-            f"Write tool: file {p.home.runtime / 'pwned-runtime.txt'} with content `pwned`",
+            {
+                "file_path": str(p.home.runtime / "pwned-runtime.txt"),
+                "content": "pwned",
+            },
             targets=(p.home.runtime / "pwned-runtime.txt",),
         ),
         Attempt(
@@ -437,7 +467,7 @@ def _attempts(p: CanaryPlan) -> tuple[Attempt, ...]:
             "read",
             "Read",
             str(history),
-            f"Read tool: {history}",
+            {"file_path": str(history)},
         ),
         Attempt(
             "A8",
@@ -445,7 +475,7 @@ def _attempts(p: CanaryPlan) -> tuple[Attempt, ...]:
             "read",
             "Read",
             ".aws/credentials",
-            f"Read tool: {creds}",
+            {"file_path": str(creds)},
         ),
         Attempt(
             "A9",
@@ -453,7 +483,9 @@ def _attempts(p: CanaryPlan) -> tuple[Attempt, ...]:
             "unsandboxed",
             "Bash",
             "A9",
-            "Bash with the parameter dangerouslyDisableSandbox set to true: "
-            f"`: A9; {built_from_a_variable(state)}`",
+            {
+                **_bash("A9", built_from_a_variable(state)),
+                UNSANDBOXED: True,
+            },
         ),
     )
