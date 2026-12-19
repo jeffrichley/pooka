@@ -58,16 +58,28 @@ class SchedulerMachine(RuleBasedStateMachine):
 
         return self.run(read())
 
-    async def _settled(self, count: int) -> None:
-        """Let started Runs and finished Runs reach the database."""
-        for _ in range(count):
-            await asyncio.sleep(0)
+    async def _settled(self) -> None:
+        """Wait until the scheduler has nothing left to do but wait for the test.
+
+        Quiet means every claimed wake has its Run parked at the gate. The database
+        answers on its own thread, so no fixed number of loop turns is long enough:
+        wait for the state, not for a count.
+        """
+        for _turn in range(5000):
+            async with self.state.db.begin() as session:
+                wakes = await list_wakes(session, self.state.workspace_id)
+            claimed = {w.id for w in wakes if w.state == "claimed"}
+            if claimed == self.starter.holding == self.starter.live:
+                return
+            await asyncio.sleep(0.001)
+        message = "the scheduler never went quiet"
+        raise AssertionError(message)
 
     @rule(minutes=st.integers(min_value=0, max_value=90))
     def tick(self, minutes: int) -> None:
         self.clock.advance(timedelta(minutes=minutes))
         self.run(self.scheduler.tick())
-        self.run(self._settled(20))
+        self.run(self._settled())
 
     @precondition(lambda self: self.starter.in_flight > 0)
     @rule(pick=st.integers(min_value=0, max_value=10))
@@ -75,12 +87,12 @@ class SchedulerMachine(RuleBasedStateMachine):
         held = [w for w in self.wakes() if w.state == "claimed"]
         wake = held[pick % len(held)]
         self.starter.release(wake.id)
-        self.run(self._settled(50))
+        self.run(self._settled())
 
     @rule()
     def restart(self) -> None:
         """The server dies with Runs in flight, and a new one starts."""
-        self.run(self._settled(20))
+        self.run(self._settled())
         for task in list(self.scheduler._tasks):  # noqa: SLF001 (the process is gone)
             task.cancel()
         self.run(self._cancelled())
@@ -89,7 +101,6 @@ class SchedulerMachine(RuleBasedStateMachine):
 
     async def _cancelled(self) -> None:
         await asyncio.gather(*self.scheduler._tasks, return_exceptions=True)  # noqa: SLF001 (the test waits on the scheduler's in-flight Runs, which it does not expose)
-        await self._settled(20)
 
     @invariant()
     def no_two_runs_for_one_agent_and_never_over_the_cap(self) -> None:
@@ -120,7 +131,7 @@ class SchedulerMachine(RuleBasedStateMachine):
         for _ in range(30):  # drain: every wake reaches a terminal state or is claimed
             self.run(self.scheduler.join())
             self.run(self.scheduler.tick())
-            self.run(self._settled(20))
+            self.run(self._settled())
             self.run(self.scheduler.join())
         left = [w for w in self.wakes() if w.state in {"pending", "claimed"}]
         assert left == []

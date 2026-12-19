@@ -110,6 +110,11 @@ class FakeStarter:
         outcome, reset_at = self.ends.pop(0) if self.ends else ("succeeded", None)
         return fake_run(team, agent, wake_id, outcome, reset_at)
 
+    @property
+    def holding(self) -> set[str]:
+        """The wakes whose Run is parked at its gate, not yet released."""
+        return {w for w in self.live if not self._gates[w].is_set()}
+
     def release(self, wake_id: str) -> None:
         self._gates[wake_id].set()
 
