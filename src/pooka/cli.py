@@ -10,12 +10,15 @@ import typer
 
 from pooka.clock import SystemClock
 from pooka.config import Config, ConfigError, detect_timezone, load_config
+from pooka.core.team import TeamExistsError, TeamNotFoundError
 from pooka.db.migrate import DatabaseNewerError
 from pooka.home import Home, resolve_home
 from pooka.init import HomeExistsError, init_home
+from pooka.install_teams import export_team_yaml, import_team_file
 from pooka.logging import configure_logging
 from pooka.login import NoInstallDatabaseError, reset_login
 from pooka.serve import serve as run_serve
+from pooka.shape import ShapeError
 from pooka.startup import AlreadyServingError
 
 app = typer.Typer(
@@ -122,3 +125,50 @@ def serve(
     except (ConfigError, AlreadyServingError, DatabaseNewerError) as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
+
+
+team_app = typer.Typer(
+    help="Teams: import and export their shape.", no_args_is_help=True
+)
+app.add_typer(team_app, name="team")
+
+_HOME_OPTION = typer.Option(
+    "--home", help="The install to use. Default: $POOKA_HOME, else ~/.pooka."
+)
+
+
+@team_app.command("import")
+def team_import(
+    file: Annotated[Path, typer.Argument(help="The Team's YAML shape.")],
+    home: Annotated[Path | None, _HOME_OPTION] = None,
+) -> None:
+    """Validate a YAML shape and create its Team (version 1) with its directory."""
+    installed = Home(resolve_home(home, os.environ, Path.home()))
+    try:
+        team = anyio.run(import_team_file, installed, file)
+    except (ShapeError, TeamExistsError, NoInstallDatabaseError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    typer.echo(f"Imported Team {team.name} (version {team.version})")
+
+
+@team_app.command("export")
+def team_export(
+    team: Annotated[str, typer.Argument(help="The Team's name.")],
+    home: Annotated[Path | None, _HOME_OPTION] = None,
+    output: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Write here instead of to the screen."),
+    ] = None,
+) -> None:
+    """Write a Team's current shape as YAML."""
+    installed = Home(resolve_home(home, os.environ, Path.home()))
+    try:
+        document = anyio.run(export_team_yaml, installed, team)
+    except (TeamNotFoundError, NoInstallDatabaseError) as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    if output is None:
+        typer.echo(document, nl=False)
+    else:
+        output.write_text(document)

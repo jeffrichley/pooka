@@ -43,6 +43,12 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
+class _Keyed(_Strict):
+    """A part of the document that carries a stable id once imported."""
+
+    id: Slug | None = None
+
+
 class Caps(_Strict):
     """What stops a runaway Run: turns, spend and wall-clock time."""
 
@@ -51,14 +57,13 @@ class Caps(_Strict):
     wall_clock_seconds: int = Field(default=DEFAULT_WALL_CLOCK_SECONDS, gt=0)
 
 
-class Schedule(_Strict):
+class Schedule(_Keyed):
     """When an Agent wakes: a cron expression or a one-shot time, never both.
 
     A one-shot `at` without a UTC offset is read in the Workspace's timezone.
     `skip_if_late` drops a slot that is more than `grace_seconds` past due.
     """
 
-    id: Slug | None = None
     cron: str | None = None
     at: datetime | None = None
     skip_if_late: bool = False
@@ -77,10 +82,9 @@ class Schedule(_Strict):
         return self
 
 
-class Agent(_Strict):
+class Agent(_Keyed):
     """One member of a Team."""
 
-    id: Slug | None = None
     name: Slug
     lead: bool = False
     instructions: Text

@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, HTTPException, Request
 
 from pooka.core.person import Person, SubjectRefusedError, sign_in
+from pooka.core.team import TeamSummary, list_teams
 from pooka.identity import Verifier, verifier_for
 from pooka.startup import Health, ServerState
 
@@ -45,5 +46,11 @@ def create_app(state: ServerState, verifier: Verifier | None = None) -> FastAPI:
     async def me(person: signed_in) -> Person:
         """Show the bound Person."""
         return person
+
+    @web.get("/api/teams")
+    async def teams(person: signed_in) -> list[TeamSummary]:
+        """List the bound Workspace's Teams."""
+        async with state.db.begin() as session:
+            return await list_teams(session, person.workspace_id)
 
     return web

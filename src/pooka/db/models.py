@@ -5,7 +5,19 @@ composite on `(id, workspace_id)` so the database itself refuses a link across
 Workspaces (ADR 0004), and every constraint is named, so migrations are stable.
 """
 
-from sqlalchemy import CheckConstraint, ForeignKey, MetaData, String, UniqueConstraint
+from typing import Any
+
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    CheckConstraint,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Integer,
+    MetaData,
+    String,
+    UniqueConstraint,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 NAMING_CONVENTION = {
@@ -50,3 +62,90 @@ class PersonRow(Base):
         String, ForeignKey("workspace.id"), nullable=False
     )
     subject: Mapped[str] = mapped_column(String, nullable=False)
+
+
+class TeamRow(Base):
+    """A Team. Its shape lives in `team_version`; `directory` is relative to the home."""
+
+    __tablename__ = "team"
+    __table_args__ = (
+        UniqueConstraint("id", "workspace_id"),
+        UniqueConstraint("workspace_id", "name"),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        String, ForeignKey("workspace.id"), nullable=False
+    )
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    directory: Mapped[str] = mapped_column(String, nullable=False)
+
+
+class TeamVersionRow(Base):
+    """One version of a Team's shape, as the JSON document. Import writes version 1."""
+
+    __tablename__ = "team_version"
+    __table_args__ = (
+        UniqueConstraint("id", "workspace_id"),
+        UniqueConstraint("team_id", "version"),
+        ForeignKeyConstraint(
+            ["team_id", "workspace_id"], ["team.id", "team.workspace_id"]
+        ),
+        CheckConstraint("version >= 1", name="version_positive"),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        String, ForeignKey("workspace.id"), nullable=False
+    )
+    team_id: Mapped[str] = mapped_column(String, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    shape: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+
+
+class AgentRow(Base):
+    """An Agent of a Team's current version, keyed by the stable id in the shape."""
+
+    __tablename__ = "agent"
+    __table_args__ = (
+        UniqueConstraint("id", "workspace_id"),
+        UniqueConstraint("team_id", "name"),
+        ForeignKeyConstraint(
+            ["team_id", "workspace_id"], ["team.id", "team.workspace_id"]
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        String, ForeignKey("workspace.id"), nullable=False
+    )
+    team_id: Mapped[str] = mapped_column(String, nullable=False)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    is_lead: Mapped[bool] = mapped_column(Boolean, nullable=False)
+
+
+class ScheduleRow(Base):
+    """A Schedule of an Agent's current version, keyed by the stable id in the shape.
+
+    Exactly one of `cron` and `run_at` is set. `run_at` is ISO 8601 in UTC, so the
+    text sorts as time does.
+    """
+
+    __tablename__ = "schedule"
+    __table_args__ = (
+        UniqueConstraint("id", "workspace_id"),
+        ForeignKeyConstraint(
+            ["agent_id", "workspace_id"], ["agent.id", "agent.workspace_id"]
+        ),
+        CheckConstraint("(cron IS NULL) <> (run_at IS NULL)", name="one_kind_of_time"),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        String, ForeignKey("workspace.id"), nullable=False
+    )
+    agent_id: Mapped[str] = mapped_column(String, nullable=False)
+    cron: Mapped[str | None] = mapped_column(String, nullable=True)
+    run_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    skip_if_late: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    grace_seconds: Mapped[int] = mapped_column(Integer, nullable=False)

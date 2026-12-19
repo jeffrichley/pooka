@@ -1,0 +1,229 @@
+"""Teams in the core: import, export, listing, and what the database keeps."""
+
+import stat
+from pathlib import Path
+
+import pytest
+from sqlalchemy import select
+
+from pooka.core.team import (
+    TeamExistsError,
+    TeamNotFoundError,
+    export_team,
+    import_team,
+    list_teams,
+)
+from pooka.core.workspace import create_workspace
+from pooka.db.engine import Database
+from pooka.db.models import ScheduleRow
+from pooka.shape import TeamShape, load_shape
+
+pytestmark = pytest.mark.anyio
+
+DOCUMENT = """\
+name: hello
+agents:
+  - name: lead
+    lead: true
+    instructions: Shape the team.
+    model: claude-sonnet-4-5
+  - name: scribe
+    instructions: Write notes.
+    model: claude-haiku-4-5
+    schedules:
+      - cron: "*/5 * * * *"
+      - at: "2026-12-25T07:00:00"
+        skip_if_late: true
+"""
+
+
+def shape(text: str = DOCUMENT) -> TeamShape:
+    return load_shape(text)
+
+
+async def make_workspace(db: Database, workspace_id: str = "ws-a") -> None:
+    async with db.begin() as session:
+        await create_workspace(
+            session, workspace_id=workspace_id, auth_mode="plan", timezone="UTC"
+        )
+
+
+@pytest.fixture
+def teams_dir(tmp_path: Path) -> Path:
+    path = tmp_path / "teams"
+    path.mkdir()
+    return path
+
+
+async def test_importing_creates_version_one_and_the_team_directory(
+    db: Database, teams_dir: Path
+) -> None:
+    await make_workspace(db)
+
+    async with db.begin() as session:
+        team = await import_team(session, "ws-a", shape(), teams_dir)
+
+    assert (team.name, team.version) == ("hello", 1)
+    assert (teams_dir / "hello").is_dir()
+
+
+async def test_the_team_directory_is_private_to_pooka(
+    db: Database, teams_dir: Path
+) -> None:
+    await make_workspace(db)
+
+    async with db.begin() as session:
+        await import_team(session, "ws-a", shape(), teams_dir)
+
+    mode = stat.S_IMODE((teams_dir / "hello").stat().st_mode)
+    assert mode & 0o077 == 0
+
+
+async def test_export_after_import_is_the_same_shape_with_ids_filled_in(
+    db: Database, teams_dir: Path
+) -> None:
+    await make_workspace(db)
+    imported = shape()
+
+    async with db.begin() as session:
+        await import_team(session, "ws-a", imported, teams_dir)
+    async with db.begin() as session:
+        exported = await export_team(session, "ws-a", "hello")
+
+    def without_ids(value: TeamShape) -> dict[str, object]:
+        data = value.model_dump(mode="json")
+        for agent in data["agents"]:
+            agent.pop("id")
+            for schedule in agent["schedules"]:
+                schedule.pop("id")
+        return data
+
+    assert without_ids(exported) == without_ids(imported)
+    ids = [a.id for a in exported.agents] + [
+        s.id for a in exported.agents for s in a.schedules
+    ]
+    assert all(ids)
+    assert len(set(ids)) == len(ids)
+
+
+async def test_ids_written_in_the_document_are_kept(
+    db: Database, teams_dir: Path
+) -> None:
+    await make_workspace(db)
+    text = DOCUMENT.replace("- name: lead", "- id: the-lead\n    name: lead")
+
+    async with db.begin() as session:
+        await import_team(session, "ws-a", shape(text), teams_dir)
+    async with db.begin() as session:
+        exported = await export_team(session, "ws-a", "hello")
+
+    assert exported.agents[0].id == "the-lead"
+
+
+async def test_importing_an_existing_team_is_refused_and_changes_nothing(
+    db: Database, teams_dir: Path
+) -> None:
+    await make_workspace(db)
+    async with db.begin() as session:
+        await import_team(session, "ws-a", shape(), teams_dir)
+    changed = shape(DOCUMENT.replace("Write notes.", "Write more."))
+
+    with pytest.raises(TeamExistsError):
+        async with db.begin() as session:
+            await import_team(session, "ws-a", changed, teams_dir)
+    async with db.begin() as session:
+        exported = await export_team(session, "ws-a", "hello")
+
+    assert exported.agents[1].instructions == "Write notes."
+
+
+async def test_a_second_team_may_not_reuse_another_teams_ids(
+    db: Database, teams_dir: Path
+) -> None:
+    await make_workspace(db)
+    first = DOCUMENT.replace("- name: lead", "- id: shared\n    name: lead")
+    second = first.replace("name: hello", "name: other")
+    async with db.begin() as session:
+        await import_team(session, "ws-a", shape(first), teams_dir)
+
+    with pytest.raises(TeamExistsError, match="shared"):
+        async with db.begin() as session:
+            await import_team(session, "ws-a", shape(second), teams_dir)
+
+    assert not (teams_dir / "other").exists()
+
+
+async def test_a_stray_directory_refuses_the_import_and_is_left_alone(
+    db: Database, teams_dir: Path
+) -> None:
+    await make_workspace(db)
+    (teams_dir / "hello").mkdir()
+    (teams_dir / "hello" / "mine.txt").write_text("keep")
+
+    with pytest.raises(TeamExistsError):
+        async with db.begin() as session:
+            await import_team(session, "ws-a", shape(), teams_dir)
+    async with db.begin() as session:
+        listed = await list_teams(session, "ws-a")
+
+    assert listed == []
+    assert (teams_dir / "hello" / "mine.txt").read_text() == "keep"
+
+
+async def test_a_failed_import_removes_the_directory_it_made(
+    db: Database, teams_dir: Path
+) -> None:
+    await make_workspace(db)
+
+    with pytest.raises(RuntimeError):
+        async with db.begin() as session:
+            await import_team(session, "ws-a", shape(), teams_dir)
+            raise RuntimeError
+
+    assert not (teams_dir / "hello").exists()
+    async with db.begin() as session:
+        assert await list_teams(session, "ws-a") == []
+
+
+async def test_listing_names_each_team_with_its_lead_and_agents(
+    db: Database, teams_dir: Path
+) -> None:
+    await make_workspace(db)
+    async with db.begin() as session:
+        await import_team(session, "ws-a", shape(), teams_dir)
+
+    async with db.begin() as session:
+        (summary,) = await list_teams(session, "ws-a")
+
+    assert summary.name == "hello"
+    assert summary.version == 1
+    assert summary.lead == "lead"
+    assert summary.agents == ["lead", "scribe"]
+
+
+async def test_exporting_an_unknown_team_is_refused(db: Database) -> None:
+    await make_workspace(db)
+
+    with pytest.raises(TeamNotFoundError):
+        async with db.begin() as session:
+            await export_team(session, "ws-a", "nope")
+
+
+async def test_a_one_shot_without_an_offset_is_stored_as_workspace_time(
+    db: Database, teams_dir: Path
+) -> None:
+    async with db.begin() as session:
+        await create_workspace(
+            session, workspace_id="ws-a", auth_mode="plan", timezone="Asia/Tokyo"
+        )
+
+    async with db.begin() as session:
+        await import_team(session, "ws-a", shape(), teams_dir)
+        rows = (await session.execute(select(ScheduleRow))).scalars().all()
+
+    once = next(r for r in rows if r.run_at is not None)
+    # 07:00 in Tokyo (UTC+9) is 22:00 the day before in UTC.
+    assert once.run_at == "2026-12-24T22:00:00+00:00"
+    assert once.skip_if_late is True
+    cron = next(r for r in rows if r.cron is not None)
+    assert cron.cron == "*/5 * * * *"

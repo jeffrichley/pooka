@@ -4,9 +4,12 @@ Every later ticket that adds a table adds its reads to `READS` below, so the
 boundary is proven table by table.
 """
 
+from pathlib import Path
+
 import pytest
 
 from pooka.core.person import get_person, sign_in, unbind_person
+from pooka.core.team import TeamNotFoundError, export_team, import_team, list_teams
 from pooka.core.workspace import (
     AuthMode,
     Workspace,
@@ -17,6 +20,7 @@ from pooka.core.workspace import (
 )
 from pooka.db.engine import Database
 from pooka.db.models import Base
+from pooka.shape import load_shape
 
 pytestmark = pytest.mark.anyio
 
@@ -133,3 +137,26 @@ async def test_a_subject_bound_in_one_workspace_does_not_block_another(
         other = await sign_in(session, "ws-b", "ada@example")
 
     assert other.workspace_id == "ws-b"
+
+
+async def test_teams_are_read_and_exported_per_workspace(
+    db: Database, tmp_path: Path
+) -> None:
+    await two_workspaces(db)
+    for workspace, name in (("ws-a", "alpha"), ("ws-b", "beta")):
+        teams_dir = tmp_path / workspace
+        teams_dir.mkdir()
+        shape = load_shape(
+            f"name: {name}\nagents:\n  - {{name: l, lead: true, instructions: i,"
+            " model: m}\n"
+        )
+        async with db.begin() as session:
+            await import_team(session, workspace, shape, teams_dir)
+
+    async with db.begin() as session:
+        a = [t.name for t in await list_teams(session, "ws-a")]
+        b = [t.name for t in await list_teams(session, "ws-b")]
+        with pytest.raises(TeamNotFoundError):
+            await export_team(session, "ws-a", "beta")
+
+    assert (a, b) == (["alpha"], ["beta"])

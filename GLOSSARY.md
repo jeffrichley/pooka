@@ -24,6 +24,10 @@ _Avoid_: Account, login name
 A small group of **Agents** you own, set up to do one kind of recurring work.
 _Avoid_: Factory, swarm, crew
 
+**Shape**:
+The document that says what a **Team** is (its name, its **Agents** with their instructions, model, limits and **Schedules**), kept version by version and written as YAML to import or export it; only a **Change** adds a version after the first.
+_Avoid_: Config, manifest, spec
+
 **Lead**:
 The **Agent** in each **Team** that shapes it, routes every piece of work and raises **Decisions**, but never does the work itself; the **Person**'s main contact, told of anything the **Person** says to another **Agent**.
 _Avoid_: Manager, orchestrator, boss
