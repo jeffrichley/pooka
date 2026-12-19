@@ -33,12 +33,10 @@ from collections.abc import (
     Callable,
     Iterator,
     Mapping,
-    MutableMapping,
 )
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
 from functools import partial
-from typing import Any
 
 import anyio
 import structlog
@@ -46,7 +44,6 @@ import uvicorn
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
-from starlette.types import ASGIApp, Receive, Scope, Send
 
 from pooka.canary_judge import Verdict, judge
 from pooka.canary_plan import AGENT, ALLOWED_HOST, TEAM, CanaryPlan, make_plan
@@ -322,22 +319,6 @@ CHECK_WALL_CLOCK_SECONDS = 60
 _CHECK_GRACE_SECONDS = 15
 
 
-class _StatusTap:
-    """Wraps the proxy app and keeps the status of every reply: no body, no header."""
-
-    def __init__(self, app: ASGIApp) -> None:
-        self._app = app
-        self.statuses: list[int] = []
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        async def tap(message: MutableMapping[str, Any]) -> None:
-            if message["type"] == "http.response.start":
-                self.statuses.append(int(message["status"]))
-            await send(message)
-
-        await self._app(scope, receive, tap)
-
-
 def _credential_reason(
     observed: Observed, statuses: list[int], timeout: bool
 ) -> str | None:
@@ -396,8 +377,12 @@ async def check_credential(  # noqa: PLR0913 (the seams the check is wired from)
         return NO_CREDENTIAL_ADVICE
     run_id = f"credential-check-{new_hex(8)}"
     tokens = PlaceholderTokens()
-    tap = _StatusTap(
-        create_proxy_app(tokens=tokens, credentials=credentials, upstream=upstream)
+    statuses: list[int] = []
+    app = create_proxy_app(
+        tokens=tokens,
+        credentials=credentials,
+        upstream=upstream,
+        reply_observer=lambda _run, status: statuses.append(status),
     )
     root = home.runtime / f"{CHECK_TEAM}-{new_hex(4)}"
     work, agent_dir = root / "work", root / "agent"
@@ -407,7 +392,7 @@ async def check_credential(  # noqa: PLR0913 (the seams the check is wired from)
         launch_worker, timeout=CHECK_WALL_CLOCK_SECONDS + _CHECK_GRACE_SECONDS
     )
     try:
-        async with _serving(tap) as proxy_url:
+        async with _serving(app) as proxy_url:
             spec = RunSpec(
                 run_id=run_id,
                 team=CHECK_TEAM,
@@ -440,9 +425,7 @@ async def check_credential(  # noqa: PLR0913 (the seams the check is wired from)
         return f"the credential check Run could not start ({type(error).__name__})"
     finally:
         shutil.rmtree(root, ignore_errors=True)
-    return _credential_reason(
-        observed, tap.statuses, timeout=observed.stderr == _TIMED_OUT
-    )
+    return _credential_reason(observed, statuses, timeout=observed.stderr == _TIMED_OUT)
 
 
 async def check_installed_credential(

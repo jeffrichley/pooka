@@ -38,7 +38,8 @@ class RuntimeStandIn:
     """Plays the runtime: sends one request through the proxy as the worker would, then
     ends the Run with the given outcome. Keeps what it was handed."""
 
-    def __init__(self, outcome: str = "succeeded") -> None:
+    def __init__(self, outcome: str = "succeeded", *, probe: bool = False) -> None:
+        self.probe = probe
         self.outcome = outcome
         self.spec: RunSpec | None = None
         self.folder_existed = False
@@ -47,6 +48,8 @@ class RuntimeStandIn:
         self.spec = spec
         self.folder_existed = Path(spec.cwd).is_dir()
         async with httpx.AsyncClient() as http:
+            if self.probe:
+                await http.head(f"{spec.proxy_url}/api/hello")
             await http.post(
                 f"{spec.proxy_url}/v1/messages",
                 json={"model": spec.model},
@@ -228,3 +231,12 @@ async def test_the_installed_check_uses_the_installs_own_stored_credential(
 
     assert reason is None
     assert fake.received[0].headers["x-api-key"] == "stored-key"
+
+
+async def test_the_clis_unauthenticated_probe_is_not_a_refused_credential(
+    installed: Home, upstream: tuple[FakeUpstream, str]
+) -> None:
+    _, url = upstream
+
+    stand_in = RuntimeStandIn(probe=True)
+    assert await check(installed, real(), url, stand_in) is None
