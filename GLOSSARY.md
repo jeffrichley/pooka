@@ -10,6 +10,10 @@ Pooka is a small team of AI agents you own. It does recurring work while you're 
 Everything one owner runs in Pooka: their **Person**, **Teams**, **Tool pack** access and spend.
 _Avoid_: Account, tenant, org
 
+**Install**:
+One running copy of Pooka on a host: its own home, **Workspace**, ports and launchd label. A dev **Install** runs beside the dogfood one, and `pooka init` refuses an **Install** whose ports or label another one on the host already uses.
+_Avoid_: Instance, deployment, environment
+
 **Person**:
 The human a **Workspace** belongs to, who talks to **Leads** and answers **Decisions**.
 _Avoid_: User, owner, operator

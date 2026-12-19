@@ -13,14 +13,22 @@ from pooka.config import Config, ConfigError, detect_timezone, load_config
 from pooka.db.migrate import DatabaseNewerError
 from pooka.home import Home, resolve_home
 from pooka.init import HomeExistsError, init_home
+from pooka.installs import (
+    HostRegistry,
+    InstallConflictError,
+    default_registry_path,
+    require_free,
+)
 from pooka.logging import configure_logging
 from pooka.serve import serve as run_serve
+from pooka.service_cli import service_app
 from pooka.startup import AlreadyServingError
 
 app = typer.Typer(
     help="A small team of AI agents you own.",
     no_args_is_help=True,
 )
+app.add_typer(service_app, name="service")
 
 
 def _show_version(show: bool) -> None:
@@ -70,9 +78,12 @@ def init(
         config = Config.defaults(dev=dev, timezone=timezone or detect_timezone())
     except ValueError as error:
         raise typer.BadParameter(str(error), param_hint="--timezone") from error
+    registry = HostRegistry(default_registry_path(Path.home()))
     try:
+        require_free(config, Home(root), registry)
         init_home(Home(root), config)
-    except HomeExistsError as error:
+        registry.register(Home(root))
+    except (HomeExistsError, InstallConflictError) as error:
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
     typer.echo(f"Created Pooka home at {root}")
