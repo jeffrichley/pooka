@@ -1,4 +1,4 @@
-"""The scheduler under random ticks and finishes: no wake doubled, none lost."""
+"""The scheduler under random ticks, finishes and restarts: no wake doubled, none lost."""
 
 import asyncio
 import tempfile
@@ -12,7 +12,7 @@ from hypothesis.stateful import RuleBasedStateMachine, invariant, precondition, 
 from helpers import FakeClock
 from helpers_runs import seed_server
 from helpers_scheduler import FakeStarter, team_yaml
-from pooka.core.wake import Wake, list_wakes
+from pooka.core.wake import MAX_ATTEMPTS, Wake, list_wakes
 from pooka.scheduler import Scheduler
 
 CAP = 2
@@ -35,7 +35,11 @@ class SchedulerMachine(RuleBasedStateMachine):
                 team_yaml=team_yaml(a=EVERY_FIVE, b=EVERY_LATE_DROPPED, c=EVERY_FIVE),
             )
         )
-        self.scheduler = Scheduler(
+        self.scheduler = self.new_scheduler()
+        self.run(self.scheduler.tick())
+
+    def new_scheduler(self) -> Scheduler:
+        return Scheduler(
             db=self.state.db,
             workspace_id=self.state.workspace_id,
             clock=self.clock,
@@ -43,7 +47,6 @@ class SchedulerMachine(RuleBasedStateMachine):
             gate=self.state.runs,
             max_concurrent_runs=CAP,
         )
-        self.run(self.scheduler.tick())
 
     def run(self, coroutine):
         return self.loop.run_until_complete(coroutine)
@@ -74,6 +77,20 @@ class SchedulerMachine(RuleBasedStateMachine):
         self.starter.release(wake.id)
         self.run(self._settled(50))
 
+    @rule()
+    def restart(self) -> None:
+        """The server dies with Runs in flight, and a new one starts."""
+        self.run(self._settled(20))
+        for task in list(self.scheduler._tasks):  # noqa: SLF001 (the process is gone)
+            task.cancel()
+        self.run(self._cancelled())
+        self.scheduler = self.new_scheduler()
+        self.run(self.scheduler.recover())
+
+    async def _cancelled(self) -> None:
+        await asyncio.gather(*self.scheduler._tasks, return_exceptions=True)  # noqa: SLF001
+        await self._settled(20)
+
     @invariant()
     def no_two_runs_for_one_agent_and_never_over_the_cap(self) -> None:
         claimed = [w for w in self.wakes() if w.state == "claimed"]
@@ -83,23 +100,20 @@ class SchedulerMachine(RuleBasedStateMachine):
         assert self.starter.double_runs == []
 
     @invariant()
-    def no_wake_is_started_twice_or_lost(self) -> None:
+    def no_wake_is_started_twice_at_once_or_lost(self) -> None:
         started = [wake_id for _, _, wake_id in self.starter.started]
-        assert len(set(started)) == len(started)
         for wake in self.wakes():
+            tries = started.count(wake.id)
+            assert tries <= MAX_ATTEMPTS
             if wake.collapsed_into is not None:
-                assert wake.state == "finished"
-                assert wake.id not in started
-            elif wake.state == "pending":
-                assert wake.id not in started
-            else:
-                assert wake.id in started
-            assert (wake.state == "claimed") == (
-                wake.id in started and self.starter_running(wake.id)
-            )
-
-    def starter_running(self, wake_id: str) -> bool:
-        return not self.starter._gates[wake_id].is_set()
+                assert (wake.state, tries) == ("finished", 0)
+                continue
+            assert tries == wake.attempts
+            assert (wake.state == "claimed") == (wake.id in self.starter.live)
+            if wake.state == "dead":
+                assert wake.attempts == MAX_ATTEMPTS
+            if wake.state == "finished":
+                assert tries >= 1
 
     def teardown(self) -> None:
         self.starter.release_all()

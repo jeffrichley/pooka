@@ -1,5 +1,6 @@
 """The Run supervisor, against the fake worker: outcomes, caps, environment, refusal."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from datetime import timedelta
 from pathlib import Path
@@ -132,7 +133,7 @@ async def test_a_rate_limited_run_keeps_the_reset_time(
     assert run.rate_limit_reset_at.isoformat().startswith("2026-12-18T12:00:00")
 
 
-async def test_a_crash_is_recorded_as_failed(
+async def test_a_crash_is_recorded_as_interrupted(
     server: ServerState, tmp_path: Path
 ) -> None:
     scenario = {"events": [STARTED, MESSAGE], "end": "crash"}
@@ -141,9 +142,27 @@ async def test_a_crash_is_recorded_as_failed(
         "hello", "scribe"
     )
 
-    assert run.outcome == "failed"
+    assert run.outcome == "interrupted"
     assert run.session_id == "sess-1"
     assert run.ended_at is not None
+
+
+async def test_a_run_cancelled_mid_flight_ends_interrupted_and_its_worker_dies(
+    server: ServerState, tmp_path: Path
+) -> None:
+    marker = tmp_path / "started"
+    scenario = {"events": [STARTED], "end": "hang", "marker": str(marker)}
+    supervisor = supervisor_for(server, play(tmp_path, **scenario))
+    task = asyncio.create_task(supervisor.start("hello", "scribe"))
+    while not marker.exists():
+        await asyncio.sleep(0.02)
+
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+
+    async with server.db.begin() as session:
+        [run] = await list_runs(session, server.workspace_id)
+    assert (run.outcome, run.ended_at is not None) == ("interrupted", True)
 
 
 async def test_a_clean_exit_without_a_result_is_failed(

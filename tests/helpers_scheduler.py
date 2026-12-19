@@ -5,6 +5,7 @@ from collections import defaultdict
 from datetime import UTC, datetime
 
 from pooka.core.run import Run
+from pooka.run_contract import Outcome
 from pooka.supervisor import RunsRefusedError
 
 
@@ -36,7 +37,13 @@ def team_yaml(**schedules: str) -> str:
     return "\n".join(lines) + "\n"
 
 
-def fake_run(team: str, agent: str, wake_id: str | None) -> Run:
+def fake_run(
+    team: str,
+    agent: str,
+    wake_id: str | None,
+    outcome: Outcome = "succeeded",
+    reset_at: datetime | None = None,
+) -> Run:
     moment = datetime(2026, 1, 1, tzinfo=UTC)
     return Run(
         id=f"run-{wake_id}",
@@ -46,7 +53,7 @@ def fake_run(team: str, agent: str, wake_id: str | None) -> Run:
         wake_id=wake_id,
         started_at=moment,
         ended_at=moment,
-        outcome="succeeded",
+        outcome=outcome,
         model="m",
         turns=0,
         input_tokens=0,
@@ -57,7 +64,7 @@ def fake_run(team: str, agent: str, wake_id: str | None) -> Run:
         session_id=None,
         compactions=0,
         transcript=None,
-        rate_limit_reset_at=None,
+        rate_limit_reset_at=reset_at,
         error=None,
     )
 
@@ -69,11 +76,15 @@ class FakeStarter:
         self.hold = hold
         self.refuse = False
         self.fail_with: Exception | None = None
+        self.ends: list[tuple[Outcome, datetime | None]] = []
+        """How the next Runs end, one entry each, in order; then they succeed."""
         self.started: list[tuple[str, str, str | None]] = []
         self.in_flight = 0
         self.peak = 0
         self.double_runs: list[str] = []
         self._running: set[str] = set()
+        self.live: set[str] = set()
+        """The wakes whose Run is going right now."""
         self._gates: defaultdict[str, asyncio.Event] = defaultdict(asyncio.Event)
 
     async def start(self, team: str, agent: str, *, wake_id: str | None = None) -> Run:
@@ -86,14 +97,18 @@ class FakeStarter:
             self.double_runs.append(agent)
         self._running.add(agent)
         self.in_flight += 1
+        if wake_id is not None:
+            self.live.add(wake_id)
         self.peak = max(self.peak, self.in_flight)
         try:
             if self.hold and wake_id is not None:
                 await self._gates[wake_id].wait()
         finally:
             self.in_flight -= 1
+            self.live.discard(wake_id or "")
             self._running.discard(agent)
-        return fake_run(team, agent, wake_id)
+        outcome, reset_at = self.ends.pop(0) if self.ends else ("succeeded", None)
+        return fake_run(team, agent, wake_id, outcome, reset_at)
 
     def release(self, wake_id: str) -> None:
         self._gates[wake_id].set()
