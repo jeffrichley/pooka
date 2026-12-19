@@ -5,14 +5,15 @@ import uvicorn
 from pooka.clock import Clock
 from pooka.config import Config
 from pooka.home import Home
+from pooka.sandbox import SeatbeltProbe, sandbox_preflight
 from pooka.startup import Preflight, ServerState, prepare
 from pooka.web import create_app
 
 LOOPBACK = "127.0.0.1"
 """The web API listens here and nowhere else; Tailscale Serve sits in front of it."""
 
-PREFLIGHTS: tuple[Preflight, ...] = ()
-"""Start-up steps 4 and 5, in order. The sandbox pre-flight and the canary join here."""
+PREFLIGHTS: tuple[Preflight, ...] = (sandbox_preflight(SeatbeltProbe()),)
+"""Start-up steps 4 and 5, in order. The sandbox pre-flight is here; the canary joins."""
 
 
 def build_server(state: ServerState, *, port: int) -> uvicorn.Server:
