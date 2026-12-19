@@ -8,8 +8,8 @@ disk), in the shape the S0 spike found holds (ADR 0009, `docs/research/seatbelt.
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from zoneinfo import ZoneInfo
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from pooka.home import Home
 from pooka.run_contract import RunSpec
