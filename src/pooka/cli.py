@@ -24,7 +24,12 @@ from pooka.core.team import TeamExistsError, TeamNotFoundError
 from pooka.db.migrate import DatabaseNewerError
 from pooka.home import Home, resolve_home
 from pooka.init import HomeExistsError, init_home
-from pooka.install_runs import install_timezone, list_install_runs, show_install_run
+from pooka.install_runs import (
+    install_timezone,
+    list_install_runs,
+    read_transcript,
+    show_install_run,
+)
 from pooka.install_teams import export_team_yaml, import_team_file
 from pooka.installs import (
     HostRegistry,
@@ -290,7 +295,7 @@ def runs_show(
     run: Annotated[str, typer.Argument(help="The Run's id.")],
     home: Annotated[Path | None, _HOME_OPTION] = None,
 ) -> None:
-    """Show one Run: outcome, usage, cost, session and transcript."""
+    """Show one Run: outcome, usage, cost, session, then its transcript."""
     installed = Home(resolve_home(home, os.environ, Path.home()))
     try:
         found = anyio.run(show_install_run, installed, run)
@@ -299,3 +304,7 @@ def runs_show(
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
     typer.echo("\n".join(_describe(found, zone)))
+    transcript = read_transcript(installed, found)
+    if transcript:
+        typer.echo("\nTranscript:")
+        typer.echo("\n".join(transcript))

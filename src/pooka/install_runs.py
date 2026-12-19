@@ -7,6 +7,7 @@ from pooka.core.workspace import require_workspace
 from pooka.db.engine import Database
 from pooka.home import Home
 from pooka.install_teams import install_workspace_id, require_served
+from pooka.transcript_view import render_transcript
 
 
 async def list_install_runs(
@@ -80,3 +81,22 @@ async def install_timezone(home: Home) -> ZoneInfo:
             return ZoneInfo((await require_workspace(session, workspace_id)).timezone)
     finally:
         await db.close()
+
+
+def read_transcript(home: Home, run: Run) -> list[str]:
+    """Read a recorded Run's transcript, readably.
+
+    Args:
+        home: The install's home.
+        run: The Run, as recorded.
+
+    Returns:
+        The transcript's lines, as `render_transcript` shows them. Empty when the Run
+        has no transcript on disk.
+    """
+    if run.transcript is None:
+        return []
+    path = (home.root / run.transcript).resolve()
+    if not path.is_relative_to(home.runs.resolve()) or not path.is_file():
+        return []
+    return render_transcript(path.read_text(errors="replace").splitlines())

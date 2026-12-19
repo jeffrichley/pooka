@@ -11,7 +11,16 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from typer.testing import CliRunner
 
-from helpers_runs import TEAM_YAML, play, seed_server, success, supervisor_for
+from helpers_runs import (
+    RESULT,
+    STARTED,
+    TEAM_YAML,
+    RecordingTokens,
+    play,
+    seed_server,
+    success,
+    supervisor_for,
+)
 from pooka.cli import app
 from pooka.core.run import create_run
 from pooka.core.team import import_team
@@ -172,6 +181,64 @@ async def test_runs_show_prints_the_record(
     assert code == 0
     for fact in (first, "scribe", "succeeded", "sess-1", f"runs/hello/{first}.jsonl"):
         assert fact in output
+
+
+async def test_runs_show_prints_the_transcript_after_the_record(
+    server: ServerState, tmp_path: Path, cli: CliRunner
+) -> None:
+    events = [
+        STARTED,
+        {
+            "type": "message",
+            "role": "assistant",
+            "data": {
+                "content": [
+                    {"text": "I will add a line."},
+                    {"id": "t1", "name": "Write", "input": {"file_path": "notes.md"}},
+                ]
+            },
+        },
+        {
+            "type": "message",
+            "role": "user",
+            "data": {
+                "content": [
+                    {
+                        "tool_use_id": "t1",
+                        "content": "wrote notes.md",
+                        "is_error": False,
+                    }
+                ]
+            },
+        },
+        RESULT,
+    ]
+    supervisor = supervisor_for(server, play(tmp_path, events=events, exit_code=0))
+    run = await supervisor.start("hello", "scribe")
+
+    code, output = await invoke(cli, server, "show", run.id)
+
+    assert code == 0
+    record, _, transcript = output.partition("\nTranscript:\n")
+    assert f"Transcript: runs/hello/{run.id}.jsonl" in record
+    assert "assistant: I will add a line." in transcript
+    assert "assistant: tool call Write" in transcript
+    assert "notes.md" in transcript
+    assert "user: tool result: wrote notes.md" in transcript
+
+
+async def test_the_transcript_view_prints_messages_only_never_the_spec_it_carries(
+    server: ServerState, tmp_path: Path, cli: CliRunner
+) -> None:
+    tokens = RecordingTokens()
+    scenario = {**success(), "echo_spec": True}
+    supervisor = supervisor_for(server, play(tmp_path, **scenario), tokens=tokens)
+    run = await supervisor.start("hello", "scribe")
+
+    _, output = await invoke(cli, server, "show", run.id)
+
+    assert tokens.issued
+    assert not any(token in output for _, token in tokens.issued)
 
 
 async def test_cli_times_are_in_the_workspace_timezone_and_name_the_zone(
