@@ -20,6 +20,7 @@ from pooka.installs import (
     require_free,
 )
 from pooka.logging import configure_logging
+from pooka.login import NoInstallDatabaseError, reset_login
 from pooka.serve import serve as run_serve
 from pooka.service_cli import service_app
 from pooka.startup import AlreadyServingError
@@ -87,6 +88,30 @@ def init(
         typer.echo(f"error: {error}", err=True)
         raise typer.Exit(code=1) from error
     typer.echo(f"Created Pooka home at {root}")
+
+
+login_app = typer.Typer(help="Who this install signs in.", no_args_is_help=True)
+app.add_typer(login_app, name="login")
+
+
+@login_app.command("reset")
+def login_reset(
+    home: Annotated[
+        Path | None,
+        typer.Option(
+            "--home",
+            help="The install to reset. Default: $POOKA_HOME, else ~/.pooka.",
+        ),
+    ] = None,
+) -> None:
+    """Unbind the Person, so the next sign-in binds again."""
+    installed = Home(resolve_home(home, os.environ, Path.home()))
+    try:
+        was_bound = anyio.run(reset_login, installed)
+    except NoInstallDatabaseError as error:
+        typer.echo(f"error: {error}", err=True)
+        raise typer.Exit(code=1) from error
+    typer.echo("Unbound the Person." if was_bound else "No Person was bound.")
 
 
 @app.command()
