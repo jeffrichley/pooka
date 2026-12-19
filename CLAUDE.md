@@ -22,7 +22,7 @@ Set up once with `just sync` and `just install-hooks`. `just check` is the gate.
 - Python ≥3.13, not ≥3.11.
 - CI runs on GitHub-hosted runners (public repo; handbook `infrastructure.md`).
 - No gitleaks hook or CI scan yet (the handbook lists it as worth taking, not standard).
-- Database tests use a fresh SQLite file per test, not Postgres (ADR 0011). That arrives with the first table.
+- Database tests use a fresh SQLite file per test, not Postgres (ADR 0011): the `db` fixture copies a template migrated once per session. `just check` also runs `alembic upgrade` from empty and `alembic check` (`just migrations`).
 
 ## Agent skills
 

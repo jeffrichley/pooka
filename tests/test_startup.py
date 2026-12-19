@@ -1,12 +1,11 @@
 """The start-up sequence, steps 1-3 and 6, and the seam steps 4-5 plug into."""
 
-import sqlite3
 from datetime import timedelta
 from pathlib import Path
 
 import pytest
 
-from helpers import FakeClock
+from helpers import FakeClock, read_rows, stamp_database
 from pooka.config import Config
 from pooka.core.workspace import get_workspace
 from pooka.db.migrate import DatabaseNewerError, current_revision, head_revision
@@ -78,8 +77,7 @@ async def test_a_backup_is_a_readable_copy_of_the_database(install: Home) -> Non
     await second.close()
 
     (backup,) = backups(install)
-    with sqlite3.connect(backup) as connection:
-        rows = connection.execute("SELECT timezone FROM workspace").fetchall()
+    rows = read_rows(backup, "SELECT timezone FROM workspace")
     assert rows == [("UTC",)]
 
 
@@ -103,8 +101,7 @@ async def test_a_database_newer_than_the_code_is_refused(install: Home) -> None:
     config = Config.defaults(dev=True, timezone="UTC")
     state = await prepare(install, config, FakeClock())
     await state.close()
-    with sqlite3.connect(install.db_file) as connection:
-        connection.execute("UPDATE alembic_version SET version_num = '9999'")
+    stamp_database(install.db_file, "9999")
 
     with pytest.raises(DatabaseNewerError):
         await prepare(install, config, FakeClock())
@@ -114,8 +111,7 @@ async def test_a_refused_start_releases_the_lock(install: Home) -> None:
     config = Config.defaults(dev=True, timezone="UTC")
     state = await prepare(install, config, FakeClock())
     await state.close()
-    with sqlite3.connect(install.db_file) as connection:
-        connection.execute("UPDATE alembic_version SET version_num = '9999'")
+    stamp_database(install.db_file, "9999")
     with pytest.raises(DatabaseNewerError):
         await prepare(install, config, FakeClock())
 
@@ -137,8 +133,7 @@ async def test_a_database_newer_than_the_code_is_left_untouched(install: Home) -
     config = Config.defaults(dev=True, timezone="UTC")
     state = await prepare(install, config, FakeClock())
     await state.close()
-    with sqlite3.connect(install.db_file) as connection:
-        connection.execute("UPDATE alembic_version SET version_num = '9999'")
+    stamp_database(install.db_file, "9999")
     with pytest.raises(DatabaseNewerError):
         await prepare(install, config, FakeClock())
 

@@ -1,6 +1,7 @@
 """Run and inspect Alembic migrations on a database file."""
 
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from alembic import command
@@ -44,7 +45,7 @@ def current_revision(db_file: Path) -> str | None:
     """
     if not db_file.exists():
         return None
-    with sqlite3.connect(db_file) as connection:
+    with closing(sqlite3.connect(db_file)) as connection:
         has_table = connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
             (_VERSION_TABLE,),
