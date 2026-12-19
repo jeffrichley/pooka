@@ -50,6 +50,7 @@ from pooka.run_contract import (
     RunSpec,
     StartedEvent,
     outcome_for_exit_code,
+    temp_dir,
     worker_environment,
 )
 from pooka.shape import Agent
@@ -310,7 +311,7 @@ class RunSupervisor:
                 else None
             )
         runtime = self._home.runtime / team / agent
-        (runtime / "tmp").mkdir(mode=_PRIVATE, parents=True, exist_ok=True)
+        runtime.mkdir(mode=_PRIVATE, parents=True, exist_ok=True)
         spec = RunSpec(
             run_id=run_id,
             team=team,
@@ -331,6 +332,7 @@ class RunSupervisor:
             proxy_url=self._proxy_url,
             proxy_token=self._tokens.issue(run_id),
         )
+        Path(temp_dir(spec)).mkdir(mode=_PRIVATE, parents=True, exist_ok=True)
         return spec, member.id, team_id
 
     def _cap_seconds(self, spec: RunSpec) -> float:

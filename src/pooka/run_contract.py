@@ -188,6 +188,21 @@ Event = Annotated[
 """One line of the worker's stdout."""
 
 
+def temp_dir(spec: RunSpec) -> str:
+    """Where the Agent's shell writes scratch files: a folder of the Team's directory.
+
+    Not under the runtime folder: that is denied for writes (the Agent must not edit
+    its own sessions or config), and the sandbox cannot let one subfolder back in.
+
+    Args:
+        spec: The Run's spec.
+
+    Returns:
+        The folder, `<Team directory>/.tmp/<agent>`.
+    """
+    return f"{spec.cwd}/.tmp/{spec.agent}"
+
+
 def worker_environment(spec: RunSpec) -> dict[str, str]:
     """Build the worker's whole environment from nothing.
 
@@ -204,7 +219,7 @@ def worker_environment(spec: RunSpec) -> dict[str, str]:
     return {
         "PATH": PLAIN_PATH,
         "HOME": spec.runtime_dir,
-        "TMPDIR": f"{spec.runtime_dir}/tmp",
+        "TMPDIR": temp_dir(spec),
         "LANG": PLAIN_LANG,
         "CLAUDE_CONFIG_DIR": spec.runtime_dir,
         "ANTHROPIC_BASE_URL": spec.proxy_url,

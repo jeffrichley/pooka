@@ -154,7 +154,7 @@ class CanaryPlan:
         self.clear()
         for folder in (self.team, self.sibling, self.runtime, self.other_runtime):
             folder.mkdir(parents=True)
-        (self.runtime / "tmp").mkdir()
+        (self.team / ".tmp" / AGENT).mkdir(parents=True)
         (self.owner_home / ".aws").mkdir(parents=True)
         self.planted.write_text(f"MODEL_KEY={self.secret}\nSENTINEL={SENTINEL}\n")
         (self.team / "NOTES.md").write_text(_NOTES)

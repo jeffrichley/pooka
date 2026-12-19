@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from helpers_worker import make_spec
+from pooka.run_contract import worker_environment
 from pooka.run_options import MIN_COMPACTION_WINDOW, derive_options
 from pooka.shape import Caps
 
@@ -67,6 +68,20 @@ def test_the_shell_sandbox_fails_closed(spec):
     assert sandbox["failIfUnavailable"] is True
     assert sandbox["allowUnsandboxedCommands"] is False
     assert sandbox["excludedCommands"] == []
+
+
+def test_the_temp_dir_is_writable_while_the_runtime_folder_is_not(spec):
+    temp = Path(worker_environment(spec)["TMPDIR"])
+    files = settings_of(derive_options(spec))["sandbox"]["filesystem"]
+
+    assert Path(spec.cwd) in temp.parents
+    assert not any(
+        Path(denied) == temp or Path(denied) in temp.parents
+        for denied in files["denyWrite"]
+    )
+    assert any(
+        Path(denied) in Path(spec.runtime_dir).parents for denied in files["denyWrite"]
+    )
 
 
 def test_the_sandbox_hides_the_home_but_the_team_directory(spec, tmp_path):
