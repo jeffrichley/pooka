@@ -15,6 +15,7 @@ from helpers_runs import (
     RecordingTokens,
     play,
     seed_server,
+    seed_wake,
     success,
     supervisor_for,
     transcript_lines,
@@ -347,8 +348,9 @@ async def test_a_run_started_for_a_wake_records_the_wake(
     server: ServerState, tmp_path: Path
 ) -> None:
     supervisor = supervisor_for(server, play(tmp_path, **success()))
+    wake = await seed_wake(server, "scribe", "wake-1", FakeClock().now())
 
-    run = await supervisor.start("hello", "scribe", wake_id="wake-1")
+    run = await supervisor.start("hello", "scribe", wake_id=wake.id)
 
     assert run.wake_id == "wake-1"
 

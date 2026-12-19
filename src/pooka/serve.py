@@ -1,5 +1,6 @@
 """`pooka serve`: start-up, then the listeners."""
 
+import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
 
@@ -20,7 +21,9 @@ from pooka.proxy import (
     create_proxy_app,
 )
 from pooka.sandbox import SeatbeltProbe, sandbox_preflight
+from pooka.scheduler import Scheduler
 from pooka.startup import Preflight, ServerState, prepare
+from pooka.supervisor import RunSupervisor
 from pooka.web import create_app
 
 LOOPBACK = "127.0.0.1"
@@ -115,13 +118,32 @@ async def serve(home: Home, config: Config, clock: Clock) -> None:
     store = SqliteSecretStore(
         KeychainKeyStore(), service=keychain_service(config.install_name, home)
     )
-    proxy = build_proxy_server(
-        state, PlaceholderTokens(), store, port=config.proxy_port
+    tokens = PlaceholderTokens()
+    proxy = build_proxy_server(state, tokens, store, port=config.proxy_port)
+    scheduler = Scheduler(
+        db=state.db,
+        workspace_id=state.workspace_id,
+        clock=clock,
+        supervisor=RunSupervisor(
+            db=state.db,
+            home=home,
+            workspace_id=state.workspace_id,
+            gate=state.runs,
+            clock=clock,
+            tokens=tokens,
+            proxy_url=proxy_url(config),
+        ),
+        gate=state.runs,
+        max_concurrent_runs=config.max_concurrent_runs,
     )
+    stop = asyncio.Event()
     try:
         async with anyio.create_task_group() as tasks:
             tasks.start_soon(proxy.serve)
+            tasks.start_soon(scheduler.serve, stop)
             await build_server(state, port=config.web_port).serve()
+            stop.set()
+            await scheduler.join()
             proxy.should_exit = True
     finally:
         await state.close()

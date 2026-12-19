@@ -1,12 +1,14 @@
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from helpers import FakeClock
 from pooka.config import Config
 from pooka.core.run import Run
-from pooka.core.team import import_team
+from pooka.core.team import export_team, import_team
+from pooka.core.wake import Wake, write_wake
 from pooka.home import Home
 from pooka.init import init_home
 from pooka.shape import load_shape
@@ -96,15 +98,17 @@ PROXY_URL = "http://127.0.0.1:9999"
 FAST = Timings(interrupt_grace=0.3, terminate_grace=0.3, wall_clock_cap=None)
 
 
-async def seed_server(install_root: Path) -> ServerState:
-    """A started server whose Workspace has the `hello` Team."""
-    config = Config.defaults(dev=True, timezone="UTC")
+async def seed_server(
+    install_root: Path, *, timezone: str = "UTC", team_yaml: str = TEAM_YAML
+) -> ServerState:
+    """A started server whose Workspace has the `hello` Team (or `team_yaml`'s)."""
+    config = Config.defaults(dev=True, timezone=timezone)
     install = Home(install_root)
     init_home(install, config)
     state = await prepare(install, config, FakeClock())
     async with state.db.begin() as session:
         await import_team(
-            session, state.workspace_id, load_shape(TEAM_YAML), install.teams
+            session, state.workspace_id, load_shape(team_yaml), install.teams
         )
     return state
 
@@ -128,3 +132,30 @@ def supervisor_for(
         worker_command=command,
         timings=timings,
     )
+
+
+async def agent_id(state: ServerState, name: str, team: str = "hello") -> str:
+    """The stable id of one of the seeded Team's Agents."""
+    async with state.db.begin() as session:
+        shape = await export_team(session, state.workspace_id, team)
+    found = next(a.id for a in shape.agents if a.name == name)
+    assert found is not None
+    return found
+
+
+async def seed_wake(
+    state: ServerState, agent: str, wake_id: str, now: datetime
+) -> Wake:
+    """Write a pending wake for one of the seeded Team's Agents, through the core."""
+    async with state.db.begin() as session:
+        return await write_wake(
+            session,
+            state.workspace_id,
+            wake_id=wake_id,
+            agent_id=await agent_id(state, agent),
+            source="schedule",
+            schedule_id=None,
+            slot=None,
+            due_at=now,
+            now=now,
+        )

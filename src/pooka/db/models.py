@@ -164,17 +164,91 @@ class ScheduleRow(Base):
     grace_seconds: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
+class ScheduleCursorRow(Base):
+    """The last slot of a Schedule the scheduler has dealt with, fired or dropped.
+
+    A cron Schedule's row is made the first time the scheduler sees it, at that moment,
+    so a new Team does not fire its past. A one-shot Schedule's row says it has fired.
+    `slot_local` is the wall-clock reading of `slot_utc` in the Workspace timezone.
+    """
+
+    __tablename__ = "schedule_cursor"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["schedule_id", "workspace_id"],
+            ["schedule.id", "schedule.workspace_id"],
+        ),
+    )
+
+    schedule_id: Mapped[str] = mapped_column(String, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        String, ForeignKey("workspace.id"), nullable=False
+    )
+    slot_utc: Mapped[str] = mapped_column(String, nullable=False)
+    slot_local: Mapped[str] = mapped_column(String, nullable=False)
+
+
+class WakeRow(Base):
+    """One wake of one Agent: a durable record, pending, then claimed, then finished.
+
+    All times are ISO 8601 in UTC with microseconds, so the text sorts as time does.
+    `slot` is the Schedule slot the wake answers, and is unique per Schedule, so a
+    restart cannot write the same slot twice. A wake that arrived while its Agent already
+    had one waiting is `finished` at once, with `collapsed_into` naming the wake that
+    stands for it. `not_before` holds a wake back until a time (a rate limit's reset).
+    """
+
+    __tablename__ = "wake"
+    __table_args__ = (
+        UniqueConstraint("id", "workspace_id"),
+        UniqueConstraint("schedule_id", "slot"),
+        ForeignKeyConstraint(
+            ["agent_id", "workspace_id"], ["agent.id", "agent.workspace_id"]
+        ),
+        ForeignKeyConstraint(
+            ["schedule_id", "workspace_id"],
+            ["schedule.id", "schedule.workspace_id"],
+        ),
+        ForeignKeyConstraint(
+            ["collapsed_into", "workspace_id"], ["wake.id", "wake.workspace_id"]
+        ),
+        CheckConstraint(
+            "state IN ('pending', 'claimed', 'finished', 'dead')", name="state_known"
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String, primary_key=True)
+    workspace_id: Mapped[str] = mapped_column(
+        String, ForeignKey("workspace.id"), nullable=False
+    )
+    agent_id: Mapped[str] = mapped_column(String, nullable=False)
+    source: Mapped[str] = mapped_column(String, nullable=False)
+    schedule_id: Mapped[str | None] = mapped_column(String, nullable=True)
+    slot: Mapped[str | None] = mapped_column(String, nullable=True)
+    due_at: Mapped[str] = mapped_column(String, nullable=False)
+    not_before: Mapped[str | None] = mapped_column(String, nullable=True)
+    state: Mapped[str] = mapped_column(String, nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    collapsed_into: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[str] = mapped_column(String, nullable=False)
+    claimed_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    finished_at: Mapped[str | None] = mapped_column(String, nullable=True)
+    error: Mapped[str | None] = mapped_column(String, nullable=True)
+
+
 class RunRow(Base):
     """One Run: its start, end and outcome, what it used, and where its transcript is.
 
     A Run still going has no `ended_at` and no `outcome`. `wake_id` is the wake that
-    started it, once the scheduler exists; it is a plain column until the `wake` table
-    does. `transcript` is relative to the home.
+    started it, or `None` for a Run started by hand. `transcript` is relative to the home.
     """
 
     __tablename__ = "run"
     __table_args__ = (
         UniqueConstraint("id", "workspace_id"),
+        ForeignKeyConstraint(
+            ["wake_id", "workspace_id"], ["wake.id", "wake.workspace_id"]
+        ),
         ForeignKeyConstraint(
             ["team_id", "workspace_id"], ["team.id", "team.workspace_id"]
         ),

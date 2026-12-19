@@ -3,7 +3,7 @@
 The Run supervisor writes them (`create_run` when a worker starts, `finish_run` when it
 ends); the CLI and the web API read them. A Run still going has no `ended_at` and no
 `outcome`. After a crash of the server such a row stays that way until the scheduler's
-restart handling (#80) deals with it.
+restart handling (#81) deals with it.
 """
 
 from datetime import datetime

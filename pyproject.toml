@@ -31,6 +31,7 @@ pooka-run = "pooka.worker:main"
 [dependency-groups]
 dev = [
     "commitizen>=4.18.0",
+    "hypothesis>=6.177.1",
     "mypy>=2.3.0",
     "pre-commit>=4.0",
     "pytest>=8.0",
