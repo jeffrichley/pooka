@@ -18,6 +18,7 @@ from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
     ClaudeSDKClient,
+    CLINotFoundError,
     RateLimitEvent,
     ResultError,
     ResultMessage,
@@ -71,6 +72,10 @@ class Finished:
 RuntimeEvent = Started | Transcript | Compacted | Finished
 
 
+class RuntimeUnavailableError(Exception):
+    """The runtime cannot start at all on this machine, so the Run is refused."""
+
+
 class AgentRuntime(Protocol):
     """Runs one Agent session and reports it as events."""
 
@@ -116,6 +121,17 @@ def _usage_of(raw: dict[str, Any] | None) -> Usage:
     )
 
 
+@dataclass(frozen=True)
+class _Ended:
+    """How a result, or the error that stood in for one, describes the end."""
+
+    subtype: str | None
+    reason: str | None
+    is_error: bool
+    status: int | None
+    detail: str
+
+
 @dataclass
 class _Judge:
     """What the stream has shown so far that decides how it ended."""
@@ -131,24 +147,20 @@ class _Judge:
             if info.resets_at:
                 self.reset_at = datetime.fromtimestamp(info.resets_at, UTC)
 
-    def finish(
-        self,
-        *,
-        subtype: str | None,
-        reason: str | None,
-        is_error: bool,
-        status: int | None,
-        detail: str,
-        base: Finished,
-    ) -> Finished:
-        if is_error and (status == _RATE_LIMITED or self.limited):
+    def finish(self, ended: _Ended, base: Finished) -> Finished:
+        detail = ended.detail
+        if ended.is_error and (ended.status == _RATE_LIMITED or self.limited):
             return dataclasses.replace(
                 base, outcome="rate-limited", reset_at=self.reset_at, error=detail
             )
-        if subtype in _CAPPED_SUBTYPES or reason in _CAPPED_REASONS:
-            return dataclasses.replace(base, outcome="capped", error=detail or subtype)
-        if is_error:
-            return dataclasses.replace(base, outcome="failed", error=detail or subtype)
+        if ended.subtype in _CAPPED_SUBTYPES or ended.reason in _CAPPED_REASONS:
+            return dataclasses.replace(
+                base, outcome="capped", error=detail or ended.subtype
+            )
+        if ended.is_error:
+            return dataclasses.replace(
+                base, outcome="failed", error=detail or ended.subtype
+            )
         return dataclasses.replace(base, outcome="succeeded")
 
 
@@ -206,16 +218,19 @@ class ClaudeSdkRuntime:
             The session's events, ending with one `Finished`.
         """
         judge = _Judge()
-        async with self._factory(self._options(spec)) as client:
-            self._client = client
-            await client.query(prompt)
-            try:
-                async for message in client.receive_response():
-                    for event in self._events_of(message, judge):
-                        yield event
-            except ResultError as error:
-                if judge.final is None:
-                    judge.final = self._from_error(error, judge)
+        try:
+            async with self._factory(self._options(spec)) as client:
+                self._client = client
+                await client.query(prompt)
+                try:
+                    async for message in client.receive_response():
+                        for event in self._events_of(message, judge):
+                            yield event
+                except ResultError as error:
+                    if judge.final is None:
+                        judge.final = self._from_error(error, judge)
+        except CLINotFoundError as error:
+            raise RuntimeUnavailableError(_text(error)) from error
         yield judge.final or Finished(
             outcome="failed", error="the session ended without a result"
         )
@@ -223,40 +238,40 @@ class ClaudeSdkRuntime:
     @staticmethod
     def _from_error(error: ResultError, judge: _Judge) -> Finished:
         base = Finished(outcome="failed", session_id=error.session_id)
-        return judge.finish(
+        ended = _Ended(
             subtype=error.subtype,
             reason=error.terminal_reason,
             is_error=True,
             status=error.api_error_status,
             detail=_detail(error.errors, error.result),
-            base=base,
         )
+        return judge.finish(ended, base)
 
     @staticmethod
     def _events_of(message: object, judge: _Judge) -> list[RuntimeEvent]:
+        events: list[RuntimeEvent] = []
         match message:
             case SystemMessage(subtype="init"):
-                return [Started(session_id=message.data.get("session_id"))]
-            case SystemMessage(subtype="compact_boundary"):
-                return [
-                    Transcript("system", _system(message)),
-                    Compacted(),
-                ]
+                events.append(Started(session_id=message.data.get("session_id")))
             case SystemMessage():
-                return [Transcript("system", _system(message))]
+                events.append(Transcript("system", _system(message)))
+                if message.subtype == "compact_boundary":
+                    events.append(Compacted())
             case AssistantMessage():
                 if message.error == "rate_limit":
                     judge.limited = True
-                return [Transcript("assistant", _plain(dataclasses.asdict(message)))]
+                events.append(
+                    Transcript("assistant", _plain(dataclasses.asdict(message)))
+                )
             case UserMessage():
-                return [Transcript("user", _plain(dataclasses.asdict(message)))]
+                events.append(Transcript("user", _plain(dataclasses.asdict(message))))
             case RateLimitEvent():
                 judge.see_limit_event(message)
                 info = _plain(dataclasses.asdict(message.rate_limit_info))
-                return [Transcript("system", {"subtype": "rate_limit", **info})]
+                events.append(Transcript("system", {"subtype": "rate_limit", **info}))
             case ResultMessage():
                 judge.final = _from_result(message, judge)
-        return []
+        return events
 
 
 def _system(message: SystemMessage) -> dict[str, Any]:
@@ -271,11 +286,11 @@ def _from_result(message: ResultMessage, judge: _Judge) -> Finished:
         cost_usd=message.total_cost_usd or 0.0,
         session_id=message.session_id,
     )
-    return judge.finish(
+    ended = _Ended(
         subtype=message.subtype,
         reason=message.terminal_reason,
         is_error=message.is_error,
         status=message.api_error_status,
         detail=_detail(message.errors, message.result),
-        base=base,
     )
+    return judge.finish(ended, base)

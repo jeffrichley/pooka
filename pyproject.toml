@@ -25,6 +25,7 @@ dependencies = [
 
 [project.scripts]
 pooka = "pooka.cli:app"
+pooka-run = "pooka.worker:main"
 
 [dependency-groups]
 dev = [

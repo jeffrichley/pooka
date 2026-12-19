@@ -8,6 +8,7 @@ from typing import Any
 import pytest
 from claude_agent_sdk import (
     AssistantMessage,
+    CLINotFoundError,
     RateLimitEvent,
     RateLimitInfo,
     ResultError,
@@ -24,10 +25,10 @@ from pooka.agent_runtime import (
     Compacted,
     Finished,
     RuntimeEvent,
+    RuntimeUnavailableError,
     Started,
     Transcript,
 )
-
 
 pytestmark = pytest.mark.anyio
 
@@ -222,3 +223,11 @@ async def test_interrupting_asks_the_client_to_interrupt(tmp_path: Path) -> None
 
     assert client.interrupts == 1
     await stream.aclose()
+
+
+async def test_a_missing_cli_is_the_runtime_being_unavailable(tmp_path: Path) -> None:
+    client = FakeClient([CLINotFoundError("no cli")])
+    runtime = ClaudeSdkRuntime(client_factory=client.factory)
+
+    with pytest.raises(RuntimeUnavailableError):
+        [event async for event in runtime.run(make_spec(tmp_path), "wake")]
