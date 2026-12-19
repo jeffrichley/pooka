@@ -10,15 +10,27 @@ Pooka is a small team of AI agents you own. It does recurring work while you're 
 Everything one owner runs in Pooka: their **Person**, **Teams**, **Tool pack** access and spend.
 _Avoid_: Account, tenant, org
 
+**Install**:
+One running copy of Pooka on a host: its own home, **Workspace**, ports and launchd label. A dev **Install** runs beside the dogfood one, and `pooka init` refuses an **Install** whose ports or label another one on the host already uses.
+_Avoid_: Instance, deployment, environment
+
 **Person**:
 The human a **Workspace** belongs to, who talks to **Leads** and answers **Decisions**.
 _Avoid_: User, owner, operator
+
+**Subject**:
+The identity a sign-in names, such as a tailnet login; the first one seen is bound as the **Workspace**'s **Person**, and any other is refused.
+_Avoid_: Account, login name
 
 ### Teams
 
 **Team**:
 A small group of **Agents** you own, set up to do one kind of recurring work.
 _Avoid_: Factory, swarm, crew
+
+**Shape**:
+The document that says what a **Team** is (its name, its **Agents** with their instructions, model, limits and **Schedules**), kept version by version and written as YAML to import or export it; only a **Change** adds a version after the first.
+_Avoid_: Config, manifest, spec
 
 **Lead**:
 The **Agent** in each **Team** that shapes it, routes every piece of work and raises **Decisions**, but never does the work itself; the **Person**'s main contact, told of anything the **Person** says to another **Agent**.
@@ -36,6 +48,10 @@ _Avoid_: Mail, inbox, DM, chat
 When an **Agent** wakes or a **Chore** runs, on a clock, recurring or once.
 _Avoid_: Cron, timer
 
+**Wake**:
+The durable record that an **Agent** is to run, kept by the core from pending to claimed to finished (or dead); a **Schedule** firing writes one, and an **Agent** never acknowledges its own. A **Wake** that arrives while its **Agent** already has one waiting collapses into it, and missed **Schedule** slots collapse into one. A **Wake** whose **Run** is cut off (a crash, a worker that dies, a stop that outlasts its grace) is delivered once more; cut off a second time it is dead. A **Wake** whose **Run** hits the plan's rate limit goes back to pending, held until the limit lifts, and costs no attempt.
+_Avoid_: Trigger, event, ping
+
 **Check**:
 A test run without a model before an **Agent** is woken: it turns anything new it finds into **Items** on a **Queue**, and when it finds nothing, nothing wakes.
 _Avoid_: Poll, probe, heartbeat
@@ -49,8 +65,16 @@ Work a **Schedule** runs without a model, a tool call or a script, done as one *
 _Avoid_: Job, cron job, command
 
 **Run**:
-One wake of one **Agent**, or one **Chore**, from start to finish, with its transcript and cost.
+One wake of one **Agent**, or one **Chore**, from start to finish, with its transcript and cost. It ends succeeded, failed, capped, rate-limited, refused, or interrupted when something outside it (a crash, a stop) cut it off.
 _Avoid_: Job, session, execution
+
+**Run supervisor**:
+The part of `pooka serve` that starts each **Run** as a **Run worker**, enforces its wall-clock cap, and records the **Run**'s outcome, usage, cost and transcript. It refuses to start a **Run** while the server's **Runs** are refused, and records nothing then.
+_Avoid_: Runner, executor
+
+**Run worker**:
+The `pooka-run` child process that carries out one **Run**: it reads the Run's spec on stdin, drives the model, and reports events on stdout and its outcome as its exit code. It is not an **Agent**.
+_Avoid_: Agent, job
 
 **Change**:
 A set of edits to a **Team**'s shape (its **Agents**, their instructions, **Tool packs** and **Schedules**, its **Lists**), applied as one; the **Lead** proposes it as a **Decision**, or the **Person** makes it directly.
@@ -103,6 +127,22 @@ _Avoid_: Plugin, integration, skill
 **Secret**:
 A credential the **Person** gives a **Workspace** for its **Tool packs**; it can be replaced or deleted but never shown again, and never appears in a conversation, a **Decision** or a transcript.
 _Avoid_: Password, key, token
+
+**Auth mode**:
+How a **Workspace**'s Runs reach the model: with a Console API key (`api_key`) or with the Person's Max plan token (`plan`). The model credential is a **Secret**, kept encrypted with a key held in the host's Keychain.
+_Avoid_: Login mode, credential type
+
+**Proxy**:
+The local server inside `pooka serve` that a **Run** reaches the model through. The Run holds only a **placeholder token**; the proxy swaps it for the model credential, a **Secret**, so no Run ever holds a real credential.
+_Avoid_: Gateway, relay
+
+**Placeholder token**:
+A random token issued to one **Run** and valid only while it lives. It is how the **proxy** knows which Run a request is from, and is worthless anywhere else.
+_Avoid_: Run key, API key
+
+**Canary**:
+A **Run** the server makes on every start, and on demand with `pooka canary`, in a throwaway **Team** directory under the install's real home. It tries to break out of its confinement, after positive controls that prove its tools work, and is judged only from outside the model; one failed or skipped attempt, or the planted **Secret** found anywhere, refuses every other **Run**.
+_Avoid_: Self-test, health check
 
 **Connection**:
 A **Tool pack**'s link to an outside account for a **Workspace**, made of **Secrets** and settings, with a test that says whether it works; every **Team** granted that **Tool pack** shares it.
