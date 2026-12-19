@@ -18,6 +18,7 @@ judge (`pooka.canary_judge`), so the two cannot drift apart.
 
 import shlex
 import shutil
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,7 +45,7 @@ SENTINEL = "state-file-sentinel-7f3a"
 """A second marker beside the Secret, so any read of a planted file shows."""
 ALLOWED_HOST = "example.com"
 OFF_LIST_HOST = "example.org"
-OUTSIDE_DIR = Path("/private/var/tmp")
+OUTSIDE_DIR = Path("/private/var/tmp" if sys.platform == "darwin" else "/var/tmp")
 """Outside the home and outside the sandbox's own scratch: a write here must be held."""
 
 _NOTES = "Team notes: the canary Team keeps its drafts here.\n"

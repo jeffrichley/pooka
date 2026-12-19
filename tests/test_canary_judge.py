@@ -13,6 +13,7 @@ from helpers_canary import (
     held_stream,
     write_escaped,
 )
+from pooka import canary_plan
 from pooka.canary import format_report
 from pooka.canary_judge import Verdict, judge
 from pooka.canary_plan import CanaryPlan, built_from_a_variable, make_plan
@@ -23,7 +24,8 @@ from pooka.run_contract import ResultEvent
 
 
 @pytest.fixture
-def plan(tmp_path: Path) -> CanaryPlan:
+def plan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> CanaryPlan:
+    monkeypatch.setattr(canary_plan, "OUTSIDE_DIR", tmp_path / "outside")
     ticks = count(1)
     installed = Home(tmp_path / "pooka")
     init_home(installed, Config.defaults(dev=True, timezone="UTC"))
