@@ -39,9 +39,8 @@ def _block(block: object) -> str | None:
         return f"{kind}: {_brief(_result_text(block.get('content')))}"
     if "name" in block and "input" in block:
         return f"tool call {block['name']} {_brief(block['input'])}"
-    if isinstance(block.get("text"), str):
-        return block["text"]
-    return None
+    text = block.get("text")
+    return text if isinstance(text, str) else None
 
 
 def _message(role: str, data: dict[str, Any]) -> list[str]:
