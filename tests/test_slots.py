@@ -84,4 +84,6 @@ def test_a_frequent_slot_still_fires_through_the_repeated_hour():
 def test_a_slot_knows_its_wall_clock_time():
     slot = slot_at(utc(2026, 12, 18, 13, 0), CHICAGO)
 
-    assert slot == Slot(utc=utc(2026, 12, 18, 13, 0), local=datetime(2026, 12, 18, 7, 0))
+    assert slot == Slot(
+        utc=utc(2026, 12, 18, 13, 0), local=datetime(2026, 12, 18, 7, 0)
+    )

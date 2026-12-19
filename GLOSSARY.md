@@ -48,6 +48,10 @@ _Avoid_: Mail, inbox, DM, chat
 When an **Agent** wakes or a **Chore** runs, on a clock, recurring or once.
 _Avoid_: Cron, timer
 
+**Wake**:
+The durable record that an **Agent** is to run, kept by the core from pending to claimed to finished (or dead); a **Schedule** firing writes one, and an **Agent** never acknowledges its own. A **Wake** that arrives while its **Agent** already has one waiting collapses into it, and missed **Schedule** slots collapse into one.
+_Avoid_: Trigger, event, ping
+
 **Check**:
 A test run without a model before an **Agent** is woken: it turns anything new it finds into **Items** on a **Queue**, and when it finds nothing, nothing wakes.
 _Avoid_: Poll, probe, heartbeat

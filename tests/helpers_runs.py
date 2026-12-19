@@ -1,12 +1,14 @@
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 from helpers import FakeClock
 from pooka.config import Config
 from pooka.core.run import Run
-from pooka.core.team import import_team
+from pooka.core.team import export_team, import_team
+from pooka.core.wake import Wake, write_wake
 from pooka.home import Home
 from pooka.init import init_home
 from pooka.shape import load_shape
@@ -128,3 +130,30 @@ def supervisor_for(
         worker_command=command,
         timings=timings,
     )
+
+
+async def agent_id(state: ServerState, name: str, team: str = "hello") -> str:
+    """The stable id of one of the seeded Team's Agents."""
+    async with state.db.begin() as session:
+        shape = await export_team(session, state.workspace_id, team)
+    found = next(a.id for a in shape.agents if a.name == name)
+    assert found is not None
+    return found
+
+
+async def seed_wake(
+    state: ServerState, agent: str, wake_id: str, now: datetime
+) -> Wake:
+    """Write a pending wake for one of the seeded Team's Agents, through the core."""
+    async with state.db.begin() as session:
+        return await write_wake(
+            session,
+            state.workspace_id,
+            wake_id=wake_id,
+            agent_id=await agent_id(state, agent),
+            source="schedule",
+            schedule_id=None,
+            slot=None,
+            due_at=now,
+            now=now,
+        )
