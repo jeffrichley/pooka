@@ -1,10 +1,14 @@
 """Suite-wide fixtures: the environment pinned once, a fresh home per test, the CLI."""
 
-from collections.abc import Iterator
+import shutil
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
 import pytest
 from typer.testing import CliRunner
+
+from pooka.db.engine import Database
+from pooka.db.migrate import upgrade
 
 
 @pytest.fixture(autouse=True)
@@ -28,3 +32,26 @@ def home(tmp_path: Path) -> Path:
 @pytest.fixture
 def cli() -> CliRunner:
     return CliRunner()
+
+
+@pytest.fixture(scope="session")
+def anyio_backend() -> str:
+    return "asyncio"
+
+
+@pytest.fixture(scope="session")
+def migrated_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """A database migrated once per session; each test gets a copy."""
+    path = tmp_path_factory.mktemp("template") / "pooka.db"
+    upgrade(path)
+    return path
+
+
+@pytest.fixture
+async def db(migrated_template: Path, tmp_path: Path) -> AsyncIterator[Database]:
+    """A fresh, migrated SQLite file for this test."""
+    path = tmp_path / "test.db"
+    shutil.copyfile(migrated_template, path)
+    database = Database(path)
+    yield database
+    await database.close()

@@ -46,6 +46,16 @@ class Home:
         return self.state / "config.toml"
 
     @property
+    def db_file(self) -> Path:
+        """The SQLite database."""
+        return self.state / "pooka.db"
+
+    @property
+    def lock_file(self) -> Path:
+        """Held by the one `pooka serve` that owns this home."""
+        return self.state / "serve.lock"
+
+    @property
     def teams(self) -> Path:
         """One folder per Team: the only place its Runs read or write."""
         return self.root / "teams"

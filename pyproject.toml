@@ -6,10 +6,17 @@ readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.13"
 dependencies = [
+    "aiosqlite>=0.21",
+    "alembic>=1.16",
+    "anyio>=4.9",
+    "fastapi>=0.115",
     "pydantic>=2.11",
     "rich>=14.0",
+    "sqlalchemy[asyncio]>=2.0",
+    "structlog>=25",
     "tomli-w>=1.2",
     "typer>=0.16",
+    "uvicorn>=0.34",
 ]
 
 [project.scripts]
@@ -18,6 +25,7 @@ pooka = "pooka.cli:app"
 [dependency-groups]
 dev = [
     "commitizen>=4.18.0",
+    "httpx>=0.28",
     "mypy>=2.3.0",
     "pre-commit>=4.0",
     "pytest>=8.0",

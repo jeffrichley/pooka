@@ -5,7 +5,7 @@ set shell := ["sh", "-cu"]
 # `just check` is the gate. People, agents and CI run this one recipe, in this order,
 # and each step fails the whole. The workflow names no tool this file does not, which is
 # what makes green here mean green in CI.
-check: lint format-check typecheck vulture test
+check: lint format-check typecheck vulture migrations test
 
 # The auto-fixing half of the gate.
 fix: lint-fix format
@@ -33,6 +33,16 @@ typecheck:
 
 vulture:
     uv run vulture
+
+# The migrations apply from an empty database, and the models match them.
+migrations:
+    #!/usr/bin/env sh
+    set -eu
+    dir="$(mktemp -d)"
+    trap 'rm -rf "$dir"' EXIT
+    export POOKA_DB_URL="sqlite:///$dir/check.db"
+    uv run alembic upgrade head
+    uv run alembic check
 
 # The whole suite, with the coverage floor. A single file is `uv run pytest tests/x.py`,
 # which measures nothing and so can never fail on the floor. Four workers, not `auto`:

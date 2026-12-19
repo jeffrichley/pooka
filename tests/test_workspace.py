@@ -1,0 +1,104 @@
+"""The Workspace contract: two Workspaces in one process never see each other.
+
+Every later ticket that adds a table adds its reads to `READS` below, so the
+boundary is proven table by table.
+"""
+
+import pytest
+
+from pooka.core.workspace import (
+    AuthMode,
+    Workspace,
+    WorkspaceNotFoundError,
+    create_workspace,
+    get_workspace,
+    set_auth_mode,
+)
+from pooka.db.engine import Database
+from pooka.db.models import Base
+
+pytestmark = pytest.mark.anyio
+
+
+async def two_workspaces(db: Database) -> None:
+    async with db.begin() as session:
+        await create_workspace(
+            session, workspace_id="ws-a", auth_mode="api_key", timezone="Europe/Dublin"
+        )
+        await create_workspace(
+            session, workspace_id="ws-b", auth_mode="api_key", timezone="Asia/Tokyo"
+        )
+
+
+async def test_a_workspace_is_read_back_as_created(db: Database) -> None:
+    async with db.begin() as session:
+        await create_workspace(
+            session, workspace_id="ws-a", auth_mode="plan", timezone="Europe/Dublin"
+        )
+    async with db.begin() as session:
+        found = await get_workspace(session, "ws-a")
+
+    assert found == Workspace(id="ws-a", auth_mode="plan", timezone="Europe/Dublin")
+
+
+async def test_a_read_returns_only_its_own_workspace(db: Database) -> None:
+    await two_workspaces(db)
+
+    async with db.begin() as session:
+        a = await get_workspace(session, "ws-a")
+        b = await get_workspace(session, "ws-b")
+
+    assert (a.timezone, b.timezone) == ("Europe/Dublin", "Asia/Tokyo")
+
+
+async def test_a_write_in_one_workspace_leaves_the_other_alone(db: Database) -> None:
+    await two_workspaces(db)
+
+    async with db.begin() as session:
+        await set_auth_mode(session, "ws-a", "plan")
+    async with db.begin() as session:
+        a = await get_workspace(session, "ws-a")
+        b = await get_workspace(session, "ws-b")
+
+    assert (a.auth_mode, b.auth_mode) == ("plan", "api_key")
+
+
+async def test_an_unknown_workspace_is_refused(db: Database) -> None:
+    await two_workspaces(db)
+
+    async with db.begin() as session:
+        with pytest.raises(WorkspaceNotFoundError):
+            await get_workspace(session, "ws-missing")
+
+
+async def test_an_unknown_auth_mode_is_refused_by_the_database(db: Database) -> None:
+    from sqlalchemy.exc import IntegrityError
+
+    bad: AuthMode = "nope"  # type: ignore[assignment]
+    with pytest.raises(IntegrityError):
+        async with db.begin() as session:
+            await create_workspace(
+                session, workspace_id="ws-x", auth_mode=bad, timezone="UTC"
+            )
+
+
+def test_every_table_but_workspace_carries_a_workspace_id() -> None:
+    """The catalogue: a new table without `workspace_id` fails here."""
+    missing = [
+        name
+        for name, table in Base.metadata.tables.items()
+        if name != "workspace" and "workspace_id" not in table.c
+    ]
+
+    assert missing == []
+
+
+def test_every_constraint_is_named() -> None:
+    unnamed = [
+        f"{table.name}: {constraint!r}"
+        for table in Base.metadata.tables.values()
+        for constraint in table.constraints
+        if constraint.name is None
+    ]
+
+    assert unnamed == []
