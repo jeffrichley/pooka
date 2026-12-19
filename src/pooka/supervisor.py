@@ -359,13 +359,18 @@ class RunSupervisor:
                     self._read_events(process, sink, seen),
                     self._read_stderr(process, stderr_tail),
                 )
-                await self._send_spec(process, spec)
-                capped = not await _exited_within(exited, self._cap_seconds(spec))
-                if capped:
-                    await self._stop(process, exited)
-                # Anything the worker left behind must not hold its pipes open.
-                _signal(process, signal.SIGKILL, group=True)
-                await readers
+                try:
+                    await self._send_spec(process, spec)
+                    capped = not await _exited_within(exited, self._cap_seconds(spec))
+                    if capped:
+                        await self._stop(process, exited)
+                    # Anything the worker left behind must not hold its pipes open.
+                    _signal(process, signal.SIGKILL, group=True)
+                    await readers
+                finally:
+                    # Cancelled mid-flight: the readers must not outlive the transcript.
+                    readers.cancel()
+                    await asyncio.gather(readers, return_exceptions=True)
         finally:
             if not exited.done():
                 _signal(process, signal.SIGKILL, group=True)
