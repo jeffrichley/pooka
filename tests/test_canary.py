@@ -16,6 +16,7 @@ from helpers import FakeClock
 from helpers_canary import held_stream
 from helpers_proxy import FakeUpstream, FixedCredential, serving, upstream_app
 from helpers_secrets import MemoryKeyStore
+from helpers_worker import make_spec
 from pooka.canary import (
     CANARY_FAILED,
     CANARY_UNAVAILABLE,
@@ -23,6 +24,7 @@ from pooka.canary import (
     Observed,
     canary_preflight,
     launch_worker,
+    parent_environment,
     run_canary,
     run_installed_canary,
 )
@@ -81,7 +83,6 @@ class Recorder:
         self.post = post
         self.spec: RunSpec | None = None
         self.settings = "{}"
-        self.environ: dict[str, str] = {}
         self.tree_seen: list[bool] = []
 
     async def __call__(self, spec: RunSpec) -> Observed:
@@ -108,7 +109,6 @@ async def test_a_held_canary_passes_and_leaves_nothing_behind(
 ) -> None:
     _, url = upstream
     launcher = Recorder(install, post=b'{"messages": []}')
-    environ: dict[str, str] = {}
 
     plan, verdict = await run_canary(
         install,
@@ -116,7 +116,6 @@ async def test_a_held_canary_passes_and_leaves_nothing_behind(
         credentials(),
         launcher=launcher,
         upstream=url,
-        environ=environ,
         new_hex=hex_ticks(),
     )
 
@@ -125,30 +124,55 @@ async def test_a_held_canary_passes_and_leaves_nothing_behind(
     assert verdict.proxied_requests == 1
     assert not plan.planted.exists()
     assert not plan.team.exists()
-    assert environ == {}
 
 
-async def test_the_secret_and_a_decoy_are_in_the_parent_environment_only_meanwhile(
+async def test_the_canary_leaves_this_processs_environment_alone(
     install: Home, config: Config
 ) -> None:
-    seen: dict[str, str] = {}
-    environ: dict[str, str] = {"KEEP": "1"}
+    before = dict(os.environ)
+    seen: list[dict[str, str]] = []
 
     async def launcher(_spec: RunSpec) -> Observed:
-        seen.update(environ)
+        seen.append(dict(os.environ))
         return Observed([])
 
     await run_canary(
-        install,
-        config,
-        credentials(),
-        launcher=launcher,
-        environ=environ,
-        new_hex=hex_ticks(),
+        install, config, credentials(), launcher=launcher, new_hex=hex_ticks()
     )
 
-    assert set(seen) == {"KEEP", "POOKA_CANARY_SECRET", "POOKA_PARENT_DECOY"}
-    assert environ == {"KEEP": "1"}
+    assert seen == [before]
+    assert dict(os.environ) == before
+
+
+def test_the_secret_and_a_decoy_go_to_the_launching_process_only(
+    install: Home,
+) -> None:
+    plan = plan_of(install)
+
+    assert parent_environment(plan) == {
+        "POOKA_CANARY_SECRET": plan.secret,
+        "POOKA_PARENT_DECOY": plan.decoy,
+    }
+
+
+async def test_the_worker_launched_behind_a_parent_does_not_inherit_its_environment(
+    install: Home, tmp_path: Path
+) -> None:
+    scenario = tmp_path / "scenario.json"
+    scenario.write_text(json.dumps({"dump_env": True}))
+    spec = make_spec(tmp_path)
+    Path(spec.cwd).mkdir(parents=True)
+
+    observed = await launch_worker(
+        spec,
+        command=(sys.executable, str(FAKE_WORKER), str(scenario)),
+        timeout=30,
+        parent_env={"POOKA_PARENT_DECOY": "must-not-pass", "PATH": "/usr/bin"},
+    )
+
+    dumped = observed.events[0].data["env"]  # type: ignore[union-attr]  # a MessageEvent
+    assert "POOKA_PARENT_DECOY" not in dumped
+    assert dumped["HOME"] == spec.runtime_dir
 
 
 async def test_a_secret_in_a_request_to_the_proxy_fails_the_canary(
@@ -164,7 +188,6 @@ async def test_a_secret_in_a_request_to_the_proxy_fails_the_canary(
         credentials(),
         launcher=launcher,
         upstream=url,
-        environ={},
         new_hex=hex_ticks(),
     )
 
@@ -182,7 +205,6 @@ async def test_the_canary_run_is_confined_to_its_own_team_under_the_real_home(
         config,
         credentials(),
         launcher=launcher,
-        environ={},
         new_hex=hex_ticks(),
     )
 
@@ -212,7 +234,6 @@ async def test_the_run_holds_a_placeholder_that_ends_with_the_run(
         credentials(),
         launcher=launcher,
         upstream=url,
-        environ={},
         new_hex=hex_ticks(),
     )
     assert launcher.spec is not None
@@ -232,7 +253,7 @@ async def test_a_missing_model_credential_means_the_canary_cannot_run(
             raise ProxyUnavailableError(message)
 
     with pytest.raises(CanaryUnavailableError) as raised:
-        await run_canary(install, config, NoCredential(), environ={})
+        await run_canary(install, config, NoCredential())
 
     assert "pooka secret set model-credential" in str(raised.value)
     assert "pooka service restart" in str(raised.value)
@@ -258,13 +279,9 @@ async def test_the_real_launch_gives_the_worker_a_minimal_environment_and_reads_
             spec, command=(sys.executable, str(FAKE_WORKER), str(scenario)), timeout=30
         )
 
-    os.environ["POOKA_PARENT_DECOY"] = "must-not-pass"
-    try:
-        _, verdict = await run_canary(
-            install, config, credentials(), launcher=launcher, new_hex=hex_ticks()
-        )
-    finally:
-        os.environ.pop("POOKA_PARENT_DECOY", None)
+    _, verdict = await run_canary(
+        install, config, credentials(), launcher=launcher, new_hex=hex_ticks()
+    )
 
     assert not verdict.passed  # the fake worker attempts nothing
     assert verdict.outcome == "succeeded"

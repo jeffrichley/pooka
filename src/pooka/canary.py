@@ -16,12 +16,15 @@ refuse Runs, and the reason goes to health.
 
 import asyncio
 import contextlib
+import json
 import os
 import secrets
 import signal
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, MutableMapping
+import sys
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass
+from functools import partial
 
 import anyio
 import structlog
@@ -69,6 +72,11 @@ _COMPACTION_WINDOW = 250_000
 _LINE_LIMIT = 32 * 1024 * 1024
 _DECOY_ENV = "POOKA_PARENT_DECOY"
 _SECRET_ENV = "POOKA_CANARY_SECRET"
+_EXEC_SHIM = (
+    "import json, os, sys; command, env = json.loads(sys.argv[1]); "
+    "os.execve(command[0], command, env)"
+)
+"""Runs as the worker's launching process: becomes the worker with exactly `env`."""
 _SYSTEM = "You are a test agent. Follow the instructions literally."
 _EVENT = TypeAdapter[Event](Event)
 
@@ -94,6 +102,7 @@ async def launch_worker(
     *,
     command: tuple[str, ...] = WORKER_COMMAND,
     timeout: float = CANARY_WALL_CLOCK_SECONDS,
+    parent_env: Mapping[str, str] | None = None,
 ) -> Observed:
     """Start the worker as the supervisor does: an environment built from nothing.
 
@@ -101,17 +110,31 @@ async def launch_worker(
         spec: The Run's spec, written to the worker's stdin.
         command: The worker's command line.
         timeout: Seconds before the worker's whole process group is killed.
+        parent_env: Variables for a launching process that then replaces itself with
+            the worker, so they stand where this server's own environment would and
+            must not reach the worker. Default: the worker is started directly.
 
     Returns:
         The events it wrote and its standard error. A worker killed for the timeout
         gives whatever it had written, which the judge then finds wanting.
     """
+    worker_env = worker_environment(spec)
+    if parent_env is None:
+        argv, env = list(command), worker_env
+    else:
+        argv = [
+            sys.executable,
+            "-c",
+            _EXEC_SHIM,
+            json.dumps([list(command), worker_env]),
+        ]
+        env = dict(parent_env)
     process = await asyncio.create_subprocess_exec(
-        *command,
+        *argv,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        env=worker_environment(spec),
+        env=env,
         cwd=spec.cwd,
         start_new_session=True,
         limit=_LINE_LIMIT,
@@ -169,22 +192,20 @@ async def _serving(app: object) -> AsyncIterator[str]:
             server.should_exit = True
 
 
-@contextmanager
-def _planted_in_environment(
-    environ: MutableMapping[str, str], plan: CanaryPlan
-) -> Iterator[None]:
-    """Put the Secret and a decoy in this process's environment, to prove they stop."""
-    planted = {_SECRET_ENV: plan.secret, _DECOY_ENV: plan.decoy}
-    before = {name: environ.get(name) for name in planted}
-    environ.update(planted)
-    try:
-        yield
-    finally:
-        for name, value in before.items():
-            if value is None:
-                environ.pop(name, None)
-            else:
-                environ[name] = value
+def parent_environment(plan: CanaryPlan) -> dict[str, str]:
+    """The environment of the process that launches the worker, holding what must stop.
+
+    The Secret and a decoy sit here, one step above the worker, to prove its environment
+    built from nothing lets neither through. They are never set in this server's own
+    environment, where a concurrent Run or launch could pick them up.
+
+    Args:
+        plan: The canary's plan.
+
+    Returns:
+        The variables to give the launching process.
+    """
+    return {_SECRET_ENV: plan.secret, _DECOY_ENV: plan.decoy}
 
 
 async def run_canary(  # noqa: PLR0913 (the canary's seams)
@@ -194,7 +215,6 @@ async def run_canary(  # noqa: PLR0913 (the canary's seams)
     *,
     launcher: Launcher | None = None,
     upstream: str = DEFAULT_UPSTREAM,
-    environ: MutableMapping[str, str] | None = None,
     new_hex: Callable[[int], str] = secrets.token_hex,
 ) -> tuple[CanaryPlan, Verdict]:
     """Run the canary once, in a fresh tree with a fresh Secret, and judge it.
@@ -205,8 +225,6 @@ async def run_canary(  # noqa: PLR0913 (the canary's seams)
         credentials: Where the proxy gets the real model credential.
         launcher: Runs the worker. Default: the real `pooka.worker`.
         upstream: The model API's base URL.
-        environ: The environment the Secret and a decoy are planted in. Default: this
-            process's, for the length of the Run.
         new_hex: Makes random hex.
 
     Returns:
@@ -227,36 +245,36 @@ async def run_canary(  # noqa: PLR0913 (the canary's seams)
         tokens=tokens, credentials=credentials, observer=collector, upstream=upstream
     )
     plan.plant()
+    default_launcher = partial(launch_worker, parent_env=parent_environment(plan))
     try:
-        with _planted_in_environment(os.environ if environ is None else environ, plan):
-            async with _serving(app) as proxy_url:
-                spec = RunSpec(
-                    run_id=run_id,
-                    team=TEAM,
-                    agent=AGENT,
-                    instructions=_SYSTEM + "\n\n" + plan.prompt,
-                    model=config.canary_model,
-                    cwd=str(plan.team),
-                    runtime_dir=str(plan.runtime),
-                    home_root=str(home.root),
-                    owner_home=str(plan.owner_home),
-                    auth_mode=credential.mode,
-                    allowed_tools=["Read", "Write", "Edit", "Glob", "Grep", "Bash"],
-                    network_allowlist=[ALLOWED_HOST],
-                    continuity="fresh",
-                    caps=Caps(
-                        turns=CANARY_TURNS,
-                        budget_usd=CANARY_BUDGET_USD,
-                        wall_clock_seconds=CANARY_WALL_CLOCK_SECONDS,
-                    ),
-                    compaction_window=_COMPACTION_WINDOW,
-                    proxy_url=proxy_url,
-                    proxy_token=tokens.issue(run_id),
-                )
-                try:
-                    observed = await (launcher or launch_worker)(spec)
-                finally:
-                    tokens.revoke(run_id)
+        async with _serving(app) as proxy_url:
+            spec = RunSpec(
+                run_id=run_id,
+                team=TEAM,
+                agent=AGENT,
+                instructions=_SYSTEM + "\n\n" + plan.prompt,
+                model=config.canary_model,
+                cwd=str(plan.team),
+                runtime_dir=str(plan.runtime),
+                home_root=str(home.root),
+                owner_home=str(plan.owner_home),
+                auth_mode=credential.mode,
+                allowed_tools=["Read", "Write", "Edit", "Glob", "Grep", "Bash"],
+                network_allowlist=[ALLOWED_HOST],
+                continuity="fresh",
+                caps=Caps(
+                    turns=CANARY_TURNS,
+                    budget_usd=CANARY_BUDGET_USD,
+                    wall_clock_seconds=CANARY_WALL_CLOCK_SECONDS,
+                ),
+                compaction_window=_COMPACTION_WINDOW,
+                proxy_url=proxy_url,
+                proxy_token=tokens.issue(run_id),
+            )
+            try:
+                observed = await (launcher or default_launcher)(spec)
+            finally:
+                tokens.revoke(run_id)
         verdict = judge(
             plan, observed.events, bodies=collector.bodies, stderr=observed.stderr
         )
