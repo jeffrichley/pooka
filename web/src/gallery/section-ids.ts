@@ -16,6 +16,8 @@ export const gallerySectionIds = [
   "team-views",
   "settings-frames",
   "other-frames",
+  "run-row",
+  "transcript",
 ] as const;
 
 export type GallerySectionId = (typeof gallerySectionIds)[number];

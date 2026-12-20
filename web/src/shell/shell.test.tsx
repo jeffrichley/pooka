@@ -24,6 +24,7 @@ function signIn(teams: readonly object[] = shellTeams) {
   server.use(
     http.get("*/api/me", () => HttpResponse.json(shellPerson)),
     http.get("*/api/teams", () => HttpResponse.json(teams)),
+    http.get("*/api/teams/:team/runs", () => HttpResponse.json([])),
   );
 }
 

@@ -26,6 +26,14 @@
   }
 }
 
+/* A `summary` without the browser's own triangle: the row draws its own chevron. */
+@utility no-marker {
+  list-style: none;
+  &::-webkit-details-marker {
+    display: none;
+  }
+}
+
 @layer base {
   * {
     @apply border-border;

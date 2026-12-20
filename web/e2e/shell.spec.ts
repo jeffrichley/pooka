@@ -1,5 +1,10 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import {
+  everyRun,
+  runsByOutcome,
+  transcriptEvents,
+} from "../src/gallery/fixtures/runs";
 import { shellPerson, shellTeams } from "../src/gallery/fixtures/shell";
 
 // The app shell in a real browser, at phone and laptop width: where the Teams list sits,
@@ -16,6 +21,7 @@ const screens = [
   "/teams/Research/chat",
   "/teams/Research/lists",
   "/teams/Research/runs",
+  "/teams/Research/runs/run-1",
   "/teams/Research/changelog",
   "/teams/Research/settings",
   "/teams/Research/settings/general",
@@ -33,6 +39,15 @@ async function signIn(page: Page) {
   );
   await page.route("**/api/teams", (route) =>
     route.fulfill({ json: shellTeams }),
+  );
+  await page.route("**/api/teams/*/runs", (route) =>
+    route.fulfill({ json: everyRun }),
+  );
+  await page.route("**/api/runs/*", (route) =>
+    route.fulfill({ json: runsByOutcome.succeeded }),
+  );
+  await page.route("**/api/runs/*/transcript", (route) =>
+    route.fulfill({ json: transcriptEvents }),
   );
 }
 
