@@ -227,3 +227,58 @@ async def test_a_one_shot_without_an_offset_is_stored_as_workspace_time(
     assert once.skip_if_late is True
     cron = next(r for r in rows if r.cron is not None)
     assert cron.cron == "*/5 * * * *"
+
+
+async def import_named(
+    db: Database, teams_dir: Path, name: str, workspace_id: str = "ws-a"
+) -> None:
+    async with db.begin() as session:
+        await import_team(
+            session,
+            workspace_id,
+            shape(DOCUMENT.replace("name: hello", f"name: {name}")),
+            teams_dir,
+            new_id=iter(f"{name}-{n}" for n in range(10)).__next__,
+        )
+
+
+async def hues(db: Database, workspace_id: str = "ws-a") -> dict[str, int]:
+    async with db.begin() as session:
+        return {t.name: t.hue for t in await list_teams(session, workspace_id)}
+
+
+async def test_each_new_team_takes_the_lowest_hue_not_yet_used(
+    db: Database, teams_dir: Path
+) -> None:
+    await make_workspace(db)
+
+    for name in ("a", "b", "c"):
+        await import_named(db, teams_dir, name)
+
+    assert await hues(db) == {"a": 1, "b": 2, "c": 3}
+
+
+async def test_the_seventh_team_starts_the_hues_again_at_one(
+    db: Database, teams_dir: Path
+) -> None:
+    await make_workspace(db)
+    names = ["a", "b", "c", "d", "e", "f", "g", "h"]
+
+    for name in names:
+        await import_named(db, teams_dir, name)
+
+    assert await hues(db) == dict(zip(names, [1, 2, 3, 4, 5, 6, 1, 2], strict=True))
+
+
+async def test_hues_are_given_out_per_workspace(
+    db: Database, tmp_path: Path, teams_dir: Path
+) -> None:
+    await make_workspace(db)
+    await make_workspace(db, "ws-b")
+    other_dir = tmp_path / "other-teams"
+    other_dir.mkdir()
+    await import_named(db, teams_dir, "a")
+
+    await import_named(db, other_dir, "b", "ws-b")
+
+    assert await hues(db, "ws-b") == {"b": 1}

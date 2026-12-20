@@ -28,6 +28,10 @@ _Avoid_: Account, login name
 A small group of **Agents** you own, set up to do one kind of recurring work.
 _Avoid_: Factory, swarm, crew
 
+**Hue**:
+The accent colour a **Team** wears in the web app, one of six, given when the **Team** is created: the lowest not yet used in the **Workspace**, starting again at the first after the sixth.
+_Avoid_: Team colour, theme
+
 **Shape**:
 The document that says what a **Team** is (its name, its **Agents** with their instructions, model, limits and **Schedules**), kept version by version and written as YAML to import or export it; only a **Change** adds a version after the first.
 _Avoid_: Config, manifest, spec

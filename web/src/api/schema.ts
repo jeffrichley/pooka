@@ -262,6 +262,8 @@ export interface components {
         TeamSummary: {
             /** Agents */
             agents: string[];
+            /** Hue */
+            hue: number;
             /** Id */
             id: string;
             /** Lead */

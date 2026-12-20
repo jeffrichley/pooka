@@ -23,6 +23,7 @@ from pooka.shape import Schedule, TeamShape
 
 _TEAMS_DIRNAME = "teams"
 _PRIVATE = 0o700
+_HUE_COUNT = 6
 
 
 class TeamExistsError(Exception):
@@ -52,6 +53,7 @@ class TeamSummary(BaseModel):
 
     id: str
     name: str
+    hue: int
     version: int
     lead: str
     agents: list[str]
@@ -188,6 +190,24 @@ def _make_directory(session: AsyncSession, path: Path) -> None:
     )
 
 
+async def _next_hue(session: AsyncSession, workspace_id: str) -> int:
+    """The hue a new Team gets: the lowest not yet used, wrapping after six.
+
+    Once every hue is taken, the one used least often (the lowest on a tie) comes next,
+    so the seventh Team starts again at 1 and the eighth takes 2.
+    """
+    used = (
+        (
+            await session.execute(
+                select(TeamRow.hue).where(TeamRow.workspace_id == workspace_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return min(range(1, _HUE_COUNT + 1), key=lambda hue: (used.count(hue), hue))
+
+
 async def import_team(
     session: AsyncSession,
     workspace_id: str,
@@ -225,7 +245,11 @@ async def import_team(
     directory = f"{_TEAMS_DIRNAME}/{full.name}"
     session.add(
         TeamRow(
-            id=team_id, workspace_id=workspace_id, name=full.name, directory=directory
+            id=team_id,
+            workspace_id=workspace_id,
+            name=full.name,
+            directory=directory,
+            hue=await _next_hue(session, workspace_id),
         )
     )
     await session.flush()
@@ -339,6 +363,7 @@ async def list_teams(session: AsyncSession, workspace_id: str) -> list[TeamSumma
             TeamSummary(
                 id=team.id,
                 name=team.name,
+                hue=team.hue,
                 version=latest,
                 lead=lead,
                 agents=[a.name for a in agents],
