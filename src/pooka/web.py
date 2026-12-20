@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Any
 
+import anyio.to_thread
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 
 from pooka.core.blocks import block_schemas
@@ -18,8 +19,10 @@ from pooka.core.run import (
 from pooka.core.team import TeamNotFoundError, TeamSummary, list_teams
 from pooka.core.workspace import require_workspace
 from pooka.identity import Verifier, verifier_for
+from pooka.install_runs import read_transcript_events
 from pooka.spa import CSP, WEB_DIST, mount_app
 from pooka.startup import Health, ServerState
+from pooka.transcript_view import TranscriptEvent
 
 
 def create_app(
@@ -134,5 +137,15 @@ def _runs_router(
                 return await require_run(session, person.workspace_id, run)
         except RunNotFoundError as error:
             raise HTTPException(status_code=404, detail="no such Run") from error
+
+    @router.get("/api/runs/{run}/transcript")
+    async def run_transcript(run: str, person: signed_in) -> list[TranscriptEvent]:
+        """Show one Run's transcript as `pooka runs show` briefs it, as events."""
+        try:
+            async with state.db.begin() as session:
+                found = await require_run(session, person.workspace_id, run)
+        except RunNotFoundError as error:
+            raise HTTPException(status_code=404, detail="no such Run") from error
+        return await anyio.to_thread.run_sync(read_transcript_events, state.home, found)
 
     return router

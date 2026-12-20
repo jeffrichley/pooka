@@ -23,11 +23,12 @@ from helpers_runs import (
 )
 from pooka.cli import app
 from pooka.core.run import create_run
-from pooka.core.team import import_team
+from pooka.core.team import find_team_id, import_team
 from pooka.core.workspace import create_workspace
 from pooka.db.models import AgentRow
 from pooka.shape import load_shape
 from pooka.startup import ServerState
+from pooka.transcript_view import BRIEF_LIMIT
 from pooka.web import create_app
 
 pytestmark = pytest.mark.anyio
@@ -141,16 +142,20 @@ async def test_the_routes_refuse_what_the_workspace_does_not_have(
 
     async with client(server) as http:
         other_run = await http.get(f"/api/runs/{foreign}")
+        other_transcript = await http.get(f"/api/runs/{foreign}/transcript")
+        missing_transcript = await http.get("/api/runs/nope/transcript")
         other_team = await http.get("/api/teams/secret/runs")
         missing_team = await http.get("/api/teams/nope/runs")
         missing_run = await http.get("/api/runs/nope")
 
     assert [
         other_run.status_code,
+        other_transcript.status_code,
+        missing_transcript.status_code,
         other_team.status_code,
         missing_team.status_code,
         missing_run.status_code,
-    ] == [404, 404, 404, 404]
+    ] == [404, 404, 404, 404, 404, 404]
 
 
 async def test_the_cli_and_the_route_show_the_same_runs(
@@ -241,6 +246,116 @@ async def test_the_transcript_view_prints_messages_only_never_the_spec_it_carrie
     assert not any(token in output for _, token in tokens.issued)
 
 
+async def test_the_transcript_route_gives_structured_events(
+    server: ServerState, tmp_path: Path
+) -> None:
+    events = [
+        STARTED,
+        {
+            "type": "message",
+            "role": "assistant",
+            "data": {
+                "content": [
+                    {"text": "I will add a line."},
+                    {"id": "t1", "name": "Write", "input": {"file_path": "notes.md"}},
+                ]
+            },
+        },
+        {
+            "type": "message",
+            "role": "user",
+            "data": {
+                "content": [
+                    {"tool_use_id": "t1", "content": "wrote notes.md", "is_error": True}
+                ]
+            },
+        },
+        RESULT,
+    ]
+    supervisor = supervisor_for(server, play(tmp_path, events=events, exit_code=0))
+    run = await supervisor.start("hello", "scribe")
+
+    async with client(server) as http:
+        response = await http.get(f"/api/runs/{run.id}/transcript")
+
+    assert response.status_code == 200
+    shown = response.json()
+    assert [event["kind"] for event in shown] == ["message", "tool_call", "result"]
+    assert (shown[0]["role"], shown[0]["text"]) == ("assistant", "I will add a line.")
+    call = shown[1]
+    assert (call["tool"], call["result"], call["is_error"]) == (
+        "Write",
+        "wrote notes.md",
+        True,
+    )
+    assert "notes.md" in call["input"]
+    assert shown[2]["text"] == "succeeded"
+
+
+async def test_the_transcript_route_briefs_what_the_cli_briefs(
+    server: ServerState, tmp_path: Path, cli: CliRunner
+) -> None:
+    long_input = {"command": "echo " + "x" * 500}
+    events = [
+        STARTED,
+        {
+            "type": "message",
+            "role": "assistant",
+            "data": {"content": [{"id": "t1", "name": "Bash", "input": long_input}]},
+        },
+        RESULT,
+    ]
+    supervisor = supervisor_for(server, play(tmp_path, events=events, exit_code=0))
+    run = await supervisor.start("hello", "scribe")
+
+    _, output = await invoke(cli, server, "show", run.id)
+    async with client(server) as http:
+        shown = (await http.get(f"/api/runs/{run.id}/transcript")).json()
+
+    briefed = shown[0]["input"]
+    assert len(briefed) == BRIEF_LIMIT
+    assert f"assistant: tool call Bash {briefed}" in output
+
+
+async def test_the_transcript_route_never_shows_the_spec_it_carries(
+    server: ServerState, tmp_path: Path
+) -> None:
+    tokens = RecordingTokens()
+    scenario = {**success(), "echo_spec": True}
+    supervisor = supervisor_for(server, play(tmp_path, **scenario), tokens=tokens)
+    run = await supervisor.start("hello", "scribe")
+
+    async with client(server) as http:
+        body = (await http.get(f"/api/runs/{run.id}/transcript")).text
+
+    assert tokens.issued
+    assert not any(token in body for _, token in tokens.issued)
+
+
+async def test_the_transcript_route_is_empty_for_a_run_with_no_transcript_file(
+    server: ServerState, tmp_path: Path
+) -> None:
+    async with server.db.begin() as session:
+        team = await find_team_id(session, server.workspace_id, "hello")
+        agent = (await _agent_ids(session, server.workspace_id))[0]
+        await create_run(
+            session,
+            server.workspace_id,
+            run_id="no-file",
+            team_id=str(team),
+            agent_id=agent,
+            wake_id=None,
+            started_at=datetime(2026, 12, 18, tzinfo=UTC),
+            model="m",
+            transcript="runs/hello/no-file.jsonl",
+        )
+
+    async with client(server) as http:
+        response = await http.get("/api/runs/no-file/transcript")
+
+    assert (response.status_code, response.json()) == (200, [])
+
+
 async def test_cli_times_are_in_the_workspace_timezone_and_name_the_zone(
     home: Path, tmp_path: Path, cli: CliRunner
 ) -> None:
@@ -295,6 +410,11 @@ async def test_the_run_routes_need_a_signed_in_person(home: Path) -> None:
     async with client(state) as http:
         team = await http.get("/api/teams/hello/runs")
         one = await http.get("/api/runs/x")
+        transcript = await http.get("/api/runs/x/transcript")
 
     await state.close()
-    assert (team.status_code, one.status_code) == (401, 401)
+    assert (team.status_code, one.status_code, transcript.status_code) == (
+        401,
+        401,
+        401,
+    )
