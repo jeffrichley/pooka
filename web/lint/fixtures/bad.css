@@ -1,0 +1,7 @@
+/* oklch(0.5 0.1 40) in a comment is not a literal. */
+.card {
+  color: #ff8800;
+  background: rgb(10 20 30);
+  border-color: hsl(20 50% 50%);
+  outline-color: oklch(0.5 0.1 40);
+}
