@@ -2,6 +2,8 @@ import { expect, test } from "vitest";
 import {
   clampWidth,
   currentView,
+  fitWidths,
+  widthLimit,
   shownViews,
   teamLayout,
   visibleSides,
@@ -64,6 +66,25 @@ test("the views on screen are the centre and the side slots that show", () => {
   const visible = visibleSides("laptop", { left: false, right: true }, null);
 
   expect(shownViews(teamLayout, visible)).toEqual([currentView, "chat"]);
+});
+
+test("a window leaves the centre its room, and takes it from the right slot first", () => {
+  const widths = { left: 320, right: 520 };
+
+  expect(widthLimit("right", 1280, ["left", "right"], widths)).toBe(520);
+  expect(widthLimit("right", 900, ["left", "right"], widths)).toBe(320);
+  expect(fitWidths(1100, ["left", "right"], widths)).toEqual({
+    left: 320,
+    right: 356,
+  });
+  expect(fitWidths(800, ["right"], widths)).toEqual({ left: 320, right: 388 });
+});
+
+test("a slot that is not docked keeps the width it was given", () => {
+  expect(fitWidths(800, [], { left: 300, right: 500 })).toEqual({
+    left: 300,
+    right: 500,
+  });
 });
 
 test("a width is held between the smallest and the largest", () => {

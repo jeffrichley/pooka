@@ -12,9 +12,11 @@ import { useTeams } from "@/api/teams";
 import type { ShellContext } from "./context";
 import {
   currentView,
+  fitWidths,
   shownViews,
   teamLayout,
   visibleSides,
+  widthLimit,
   withView,
   workspaceLayout,
   type Layout,
@@ -25,7 +27,7 @@ import {
 import { selectClass, Slots } from "./Slots";
 import { useSlotPrefs } from "./slot-prefs";
 import { teamPath, TeamsNav } from "./TeamsNav";
-import { useMode } from "./use-mode";
+import { useMode, useWindowWidth } from "./use-mode";
 import { teamViewIds, ViewHost } from "./ViewHost";
 
 const toggleClass =
@@ -39,7 +41,7 @@ function SlotToggle({
 }: {
   side: SideSlot;
   expanded: boolean;
-  onToggle: () => void;
+  onToggle: (button: HTMLElement) => void;
 }) {
   const Icon = side === "left" ? PanelLeft : PanelRight;
   return (
@@ -47,7 +49,9 @@ function SlotToggle({
       type="button"
       aria-label={side === "left" ? "Left slot" : "Right slot"}
       aria-expanded={expanded}
-      onClick={onToggle}
+      onClick={(event) => {
+        onToggle(event.currentTarget);
+      }}
       className={toggleClass}
     >
       <Icon aria-hidden="true" className="size-5" />
@@ -68,7 +72,7 @@ function TopBar({
   /** From 768px: whether each side slot is showing, and how to toggle it. */
   slots?: {
     expanded: Record<SideSlot, boolean>;
-    onToggle: (side: SideSlot) => void;
+    onToggle: (side: SideSlot, button: HTMLElement) => void;
   };
 }) {
   return (
@@ -89,8 +93,8 @@ function TopBar({
           <SlotToggle
             side="left"
             expanded={slots.expanded.left}
-            onToggle={() => {
-              slots.onToggle("left");
+            onToggle={(button) => {
+              slots.onToggle("left", button);
             }}
           />
         )}
@@ -106,8 +110,8 @@ function TopBar({
             <SlotToggle
               side="right"
               expanded={slots.expanded.right}
-              onToggle={() => {
-                slots.onToggle("right");
+              onToggle={(button) => {
+                slots.onToggle("right", button);
               }}
             />
           </div>
@@ -191,6 +195,7 @@ export function AppShell() {
 
   const openName = useMatch("/teams/:team/*")?.params.team;
   const chatTab = useMatch("/teams/:team/chat")?.params.team;
+  const runId = useMatch("/teams/:team/runs/:run")?.params.run;
   const all = teams.status === "ready" ? teams.teams : [];
   const openTeam = all.find((team) => team.name === openName);
   if (openTeam !== undefined && openTeam.name !== lastTeam) {
@@ -210,6 +215,14 @@ export function AppShell() {
     right: prefs.open.right ?? layout.open.right,
   };
   const visible = visibleSides(mode, open, overlay);
+  // The centre keeps its room: a side slot is held to what the window leaves it.
+  const room = useWindowWidth();
+  const widths = fitWidths(room, visible.docked, prefs.width);
+  const maxWidths: Record<SideSlot, number> = {
+    left: widthLimit("left", room, visible.docked, widths),
+    right: widthLimit("right", room, visible.docked, widths),
+  };
+  const [opener, setOpener] = useState<HTMLElement | null>(null);
   const chatSlotShown =
     mode !== "phone" && shownViews(layout, visible).includes("chat");
 
@@ -227,7 +240,8 @@ export function AppShell() {
     chatSlotShown,
   };
 
-  function toggle(side: SideSlot) {
+  function toggle(side: SideSlot, button: HTMLElement) {
+    setOpener(button);
     if (mode === "laptop") {
       setOpen(side, !open[side]);
     } else if (visible.docked.includes(side)) {
@@ -249,6 +263,7 @@ export function AppShell() {
         slot={slot}
         team={slotTeam}
         openTeam={openTeam}
+        runId={runId}
         teams={teams}
         person={person}
         reloadTeams={reload}
@@ -300,8 +315,12 @@ export function AppShell() {
         <Slots
           layout={layout}
           visible={visible}
-          widths={prefs.width}
-          onWidth={setWidth}
+          widths={widths}
+          maxWidths={maxWidths}
+          onWidth={(side, width) => {
+            setWidth(side, Math.min(width, maxWidths[side]));
+          }}
+          opener={opener}
           onView={(slot, view) => {
             setLayouts((current) => ({
               ...current,

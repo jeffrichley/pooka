@@ -1,5 +1,11 @@
 import { X } from "lucide-react";
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { Divider } from "./Divider";
 import {
   currentView,
@@ -97,27 +103,52 @@ function SideOverlay({
   side,
   width,
   contained,
+  opener,
   onClose,
   children,
 }: {
   side: SideSlot;
   width: number;
   contained: boolean;
+  opener: HTMLElement | null | undefined;
   onClose: () => void;
   children: ReactNode;
 }) {
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Take focus on open, and give it back to whatever had it (the toggle) on close.
+    // Take focus on open, and give it back to the control that opened it on close.
     // A contained stage (the gallery) is a picture of the overlay and keeps focus where it is.
     if (contained) return;
     const before = document.activeElement;
     panel.current?.focus();
     return () => {
-      if (before instanceof HTMLElement) before.focus();
+      const back = opener ?? before;
+      if (back instanceof HTMLElement) back.focus();
     };
-  }, [contained]);
+  }, [contained, opener]);
+
+  /** Keep Tab inside the overlay: past its last control it comes round to its first. */
+  function trapTab(event: KeyboardEvent<HTMLDivElement>) {
+    const inside = panel.current;
+    if (inside === null) return;
+    const controls = [
+      ...inside.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), select, input:not([disabled]), textarea, [tabindex]:not([tabindex="-1"])',
+      ),
+    ];
+    const first = controls[0];
+    const last = controls.at(-1);
+    if (first === undefined || last === undefined) return;
+    const at = document.activeElement;
+    if (event.shiftKey && (at === first || at === inside)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && at === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
 
   return (
     <div className={contained ? "absolute inset-0 z-20" : "fixed inset-0 z-20"}>
@@ -137,6 +168,7 @@ function SideOverlay({
         style={widthStyle(width)}
         onKeyDown={(event) => {
           if (event.key === "Escape") onClose();
+          if (event.key === "Tab") trapTab(event);
         }}
         className={`absolute inset-y-0 flex w-(--slot-width) max-w-full flex-col bg-card pt-safe pb-safe ${
           side === "left"
@@ -154,7 +186,11 @@ export interface SlotsProps {
   layout: Layout;
   visible: Visible;
   widths: Record<SideSlot, number>;
+  /** The widest each side slot can be now, so the centre keeps its room. */
+  maxWidths: Record<SideSlot, number>;
   onWidth: (side: SideSlot, width: number) => void;
+  /** The control that opened an overlay, given the focus back when it closes. */
+  opener?: HTMLElement | null;
   onView: (slot: SlotName, view: SlotView) => void;
   onCloseOverlay: () => void;
   /** What a slot shows. The centre's "current view" is the address's own screen. */
@@ -174,7 +210,9 @@ export function Slots({
   layout,
   visible,
   widths,
+  maxWidths,
   onWidth,
+  opener,
   onView,
   onCloseOverlay,
   renderView,
@@ -225,6 +263,7 @@ export function Slots({
           <Divider
             side="left"
             width={widths.left}
+            max={maxWidths.left}
             onChange={(width) => {
               onWidth("left", width);
             }}
@@ -246,6 +285,7 @@ export function Slots({
           <Divider
             side="right"
             width={widths.right}
+            max={maxWidths.right}
             onChange={(width) => {
               onWidth("right", width);
             }}
@@ -263,6 +303,7 @@ export function Slots({
           side={visible.overlay}
           width={widths[visible.overlay]}
           contained={contained}
+          opener={opener}
           onClose={onCloseOverlay}
         >
           {side(visible.overlay, true)}

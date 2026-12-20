@@ -3,6 +3,8 @@ import type { Person } from "@/api/me";
 import type { TeamSummary, Teams } from "@/api/teams";
 import { EmptyState } from "@/components/empty-state";
 import { noTeamEmpty, runTranscriptEmpty, type Copy } from "./copy";
+import { RunsView } from "@/runs/RunsView";
+import { RunTranscript } from "@/runs/RunTranscript";
 import { InboxFrame } from "./frames";
 import type { SlotName, ViewId } from "./layout";
 import {
@@ -19,6 +21,8 @@ export interface ViewProps {
   team: TeamSummary | undefined;
   /** The Team the address is in, if any: Settings follow it, and are the Workspace's outside one. */
   openTeam: TeamSummary | undefined;
+  /** The Run the address is on, if any: a Run transcript in a slot shows it. */
+  runId?: string | undefined;
   teams: Teams;
   person: Person;
   reloadTeams: () => void;
@@ -53,10 +57,16 @@ const views: Record<ViewId, (props: ViewProps) => ReactNode> = {
   page: (props) => teamView(props, () => <TeamViewFrame view="page" />),
   chat: (props) => teamView(props, () => <TeamViewFrame view="chat" />),
   lists: (props) => teamView(props, () => <TeamViewFrame view="lists" />),
-  runs: (props) => teamView(props, () => <TeamViewFrame view="runs" />),
+  runs: (props) =>
+    teamView(props, (team) => <RunsView team={team.name} hue={team.hue} />),
   changelog: (props) =>
     teamView(props, () => <TeamViewFrame view="changelog" />),
-  "run-transcript": () => inFrame(runTranscriptEmpty),
+  "run-transcript": ({ team, runId }) =>
+    team === undefined || runId === undefined ? (
+      inFrame(runTranscriptEmpty)
+    ) : (
+      <RunTranscript runId={runId} hue={team.hue} team={team.name} />
+    ),
   settings: ({ slot, openTeam, person }) =>
     openTeam === undefined ? (
       <WorkspaceSettingsView

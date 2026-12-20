@@ -88,6 +88,51 @@ export const slotLimits: Record<
 /** A key press on a divider moves it this far. */
 export const dividerStep = 16;
 
+/** The centre never gets narrower than this, whatever the side slots ask for. */
+export const centreMin = 400;
+
+/** The room a divider takes between two slots. */
+export const dividerWidth = 12;
+
+/**
+ * The widest a docked side slot can be in a window `room` px wide, given what the other
+ * docked slot takes: the centre keeps `centreMin`. Never below the slot's own smallest.
+ */
+export function widthLimit(
+  side: SideSlot,
+  room: number,
+  docked: readonly SideSlot[],
+  widths: Record<SideSlot, number>,
+): number {
+  const others = docked
+    .filter((other) => other !== side)
+    .reduce((sum, other) => sum + widths[other], 0);
+  const free = room - centreMin - dividerWidth * docked.length - others;
+  const { min, max } = slotLimits[side];
+  return Math.min(max, Math.max(min, free));
+}
+
+/** The widths the docked slots get: those asked for, trimmed (right first) to leave the centre room. */
+export function fitWidths(
+  room: number,
+  docked: readonly SideSlot[],
+  widths: Record<SideSlot, number>,
+): Record<SideSlot, number> {
+  const right = Math.min(
+    widths.right,
+    docked.includes("right")
+      ? widthLimit("right", room, docked, widths)
+      : widths.right,
+  );
+  const left = Math.min(
+    widths.left,
+    docked.includes("left")
+      ? widthLimit("left", room, docked, { ...widths, right })
+      : widths.left,
+  );
+  return { left, right };
+}
+
 export function clampWidth(side: SideSlot, width: number): number {
   const { min, max } = slotLimits[side];
   return Math.min(max, Math.max(min, Math.round(width)));

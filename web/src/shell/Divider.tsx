@@ -16,13 +16,16 @@ interface Capturable {
 export function Divider({
   side,
   width,
+  max,
   onChange,
 }: {
   side: SideSlot;
   width: number;
+  /** The widest the slot can be now: its own largest, or less when the window is narrow. */
+  max: number;
   onChange: (width: number) => void;
 }) {
-  const { min, max } = slotLimits[side];
+  const { min } = slotLimits[side];
   const direction = side === "left" ? 1 : -1;
   const drag = useRef<{ from: number; width: number } | null>(null);
   const [dragging, setDragging] = useState(false);

@@ -4,6 +4,7 @@ import { http, HttpResponse } from "msw";
 import { MemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import { App } from "@/App";
+import { runsByOutcome, transcriptEvents } from "@/gallery/fixtures/runs";
 import { shellPerson, shellTeams } from "@/gallery/fixtures/shell";
 import { server } from "@/test/server";
 import { setViewport } from "@/test/viewport";
@@ -18,6 +19,15 @@ function signIn() {
   server.use(
     http.get("*/api/me", () => HttpResponse.json(shellPerson)),
     http.get("*/api/teams", () => HttpResponse.json(shellTeams)),
+    http.get("*/api/teams/:team/runs", () =>
+      HttpResponse.json([runsByOutcome.succeeded]),
+    ),
+    http.get("*/api/runs/:run", () =>
+      HttpResponse.json(runsByOutcome.succeeded),
+    ),
+    http.get("*/api/runs/:run/transcript", () =>
+      HttpResponse.json(transcriptEvents),
+    ),
   );
 }
 
@@ -148,14 +158,27 @@ test("any view can go in any slot", async () => {
 
   const left = screen.getByRole("region", { name: "Left slot" });
   const right = screen.getByRole("region", { name: "Right slot" });
-  expect(within(left).getByText(teamViewEmpty.runs.title)).toBeVisible();
+  expect(await within(left).findByText("Succeeded")).toBeVisible();
   expect(within(right).getByRole("link", { name: "Writing" })).toBeVisible();
   expect(
     within(centre).getByRole("heading", { level: 1, name: "Inbox" }),
   ).toBeVisible();
 });
 
-test("a Run transcript is a view like any other", async () => {
+test("a Run transcript in a slot shows the Run the address is on", async () => {
+  const user = userEvent.setup();
+  await openTeam("/teams/Research/runs/run-1");
+
+  await user.selectOptions(
+    screen.getByRole("combobox", { name: "View in left slot" }),
+    "Run transcript",
+  );
+
+  const left = screen.getByRole("region", { name: "Left slot" });
+  expect(await within(left).findByText(/Check the reading list/)).toBeVisible();
+});
+
+test("a Run transcript with no Run open says so", async () => {
   const user = userEvent.setup();
   await openTeam();
 
@@ -356,6 +379,55 @@ test("an overlay closes on Escape, on its close button and on its toggle", async
   await user.click(screen.getByRole("button", { name: "Close right slot" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(toggle).toHaveAttribute("aria-expanded", "false");
+});
+
+test("Tab and Shift+Tab stay inside an open overlay", async () => {
+  const user = userEvent.setup();
+  await openTeam("/teams/Research/page", narrowLaptop);
+  await user.click(screen.getByRole("button", { name: "Right slot" }));
+  const overlay = screen.getByRole("dialog", { name: "Right slot" });
+
+  for (let press = 0; press < 12; press += 1) {
+    await user.tab();
+    expect(overlay).toContainElement(document.activeElement as HTMLElement);
+  }
+  for (let press = 0; press < 12; press += 1) {
+    await user.tab({ shift: true });
+    expect(overlay).toContainElement(document.activeElement as HTMLElement);
+  }
+});
+
+test("Escape closes the overlay and gives the focus back to the control that opened it", async () => {
+  const user = userEvent.setup();
+  await openTeam("/teams/Research/page", narrowLaptop);
+  const toggle = screen.getByRole("button", { name: "Right slot" });
+  await user.click(toggle);
+  await user.tab();
+
+  await user.keyboard("{Escape}");
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(toggle).toHaveFocus();
+});
+
+test("a side slot is held back so the centre keeps its room", async () => {
+  const user = userEvent.setup();
+  localStorage.setItem(
+    slotPrefsKey,
+    JSON.stringify({ width: { right: 520 }, open: { left: false } }),
+  );
+  await openTeam("/teams/Research/page", 800);
+
+  const divider = screen.getByRole("separator", { name: "Resize right slot" });
+
+  // 800px, less the 400px the centre keeps and the 12px divider.
+  expect(divider).toHaveAttribute("aria-valuenow", "388");
+  expect(divider).toHaveAttribute("aria-valuemax", "388");
+  divider.focus();
+  await user.keyboard("{ArrowLeft}{ArrowLeft}");
+  expect(divider).toHaveAttribute("aria-valuenow", "388");
+  await user.keyboard("{ArrowRight}");
+  expect(divider).toHaveAttribute("aria-valuenow", "372");
 });
 
 test("an overlay is not a quick close: nothing is kept in the browser", async () => {

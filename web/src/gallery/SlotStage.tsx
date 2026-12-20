@@ -3,6 +3,7 @@ import { shellPerson } from "@/gallery/fixtures/shell";
 import {
   clampWidth,
   currentView,
+  widthLimit,
   withView,
   type SideSlot,
   type SlotName,
@@ -22,6 +23,10 @@ const noop = () => undefined;
 export function SlotStage({ fixture }: { fixture: SlotFixture }) {
   const [layout, setLayout] = useState(fixture.layout);
   const [widths, setWidths] = useState(fixture.widths);
+  const maxWidths = {
+    left: widthLimit("left", fixture.width, fixture.visible.docked, widths),
+    right: widthLimit("right", fixture.width, fixture.visible.docked, widths),
+  };
   const first = slotTeams[0];
   const [team, setTeam] = useState(fixture.team ?? first);
 
@@ -78,10 +83,11 @@ export function SlotStage({ fixture }: { fixture: SlotFixture }) {
           layout={layout}
           visible={fixture.visible}
           widths={widths}
+          maxWidths={maxWidths}
           onWidth={(side, width) => {
             setWidths((current) => ({
               ...current,
-              [side]: clampWidth(side, width),
+              [side]: clampWidth(side, Math.min(width, maxWidths[side])),
             }));
           }}
           onView={(slot, view) => {

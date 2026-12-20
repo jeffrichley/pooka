@@ -21,6 +21,18 @@ function snapshot(): Mode {
   return globalThis.matchMedia(tabletQuery).matches ? "tablet" : "phone";
 }
 
+function subscribeToResize(onChange: () => void): () => void {
+  globalThis.addEventListener("resize", onChange);
+  return () => {
+    globalThis.removeEventListener("resize", onChange);
+  };
+}
+
+/** The window's width in px, kept up to date as it is resized. */
+export function useWindowWidth(): number {
+  return useSyncExternalStore(subscribeToResize, () => globalThis.innerWidth);
+}
+
 /** How wide the window is, kept up to date as it is resized. */
 export function useMode(): Mode {
   return useSyncExternalStore(subscribe, snapshot);
