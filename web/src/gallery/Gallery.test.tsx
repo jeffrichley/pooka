@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import { Gallery } from "./Gallery";
+import { decisionFixtures, noticeFixtures } from "./fixtures/decisions";
 import { emptyStates, loadingLabel } from "./fixtures/states";
 import { teamChips } from "./fixtures/teams";
 import { gallerySectionIds } from "./section-ids";
@@ -78,6 +79,23 @@ test("the image shows its broken state, and the buttons their disabled and pendi
   expect(within(buttons).getAllByRole("button", { busy: true })).toHaveLength(
     1,
   );
+});
+
+test("the gallery shows every Decision and Notice state", () => {
+  openGallery(inFrame);
+
+  const decisions = screen.getByRole("region", { name: "Decision card" });
+  for (const fixture of decisionFixtures) {
+    expect(
+      within(decisions).getByRole("heading", { name: fixture.name }),
+    ).toBeVisible();
+  }
+  const notices = screen.getByRole("region", { name: "Notice card" });
+  for (const fixture of noticeFixtures) {
+    expect(
+      within(notices).getByRole("heading", { name: fixture.name }),
+    ).toBeVisible();
+  }
 });
 
 test("the hostile fixture shows nothing that runs or loads", () => {

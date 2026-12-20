@@ -22,6 +22,8 @@ export const gallerySectionIds = [
   "other-frames",
   "run-row",
   "transcript",
+  "decision-card",
+  "notice-card",
 ] as const;
 
 export type GallerySectionId = (typeof gallerySectionIds)[number];
