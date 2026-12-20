@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { http, HttpResponse } from "msw";
 import { MemoryRouter } from "react-router";
 import { expect, test } from "vitest";
@@ -42,10 +43,47 @@ test.each([401, 403])(
     openApp();
 
     expect(
-      await screen.findByRole("heading", { name: "Signed out" }),
+      await screen.findByRole("heading", { name: /signed out/i }),
     ).toBeVisible();
   },
 );
+
+test("the gallery is behind sign-in", async () => {
+  server.use(
+    http.get("*/api/me", () => HttpResponse.json({}, { status: 401 })),
+  );
+
+  openApp("/gallery");
+
+  expect(
+    await screen.findByRole("heading", { name: /signed out/i }),
+  ).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Gallery" })).toBeNull();
+});
+
+test("Workspace settings links to the gallery, which a signed-in Person opens", async () => {
+  server.use(http.get("*/api/me", () => HttpResponse.json(person)));
+  const user = userEvent.setup();
+
+  openApp("/settings");
+  await user.click(await screen.findByRole("link", { name: "Gallery" }));
+
+  expect(await screen.findByRole("heading", { name: "Gallery" })).toBeVisible();
+});
+
+test("the home screen links to Workspace settings", async () => {
+  server.use(http.get("*/api/me", () => HttpResponse.json(person)));
+  const user = userEvent.setup();
+
+  openApp();
+  await user.click(
+    await screen.findByRole("link", { name: "Workspace settings" }),
+  );
+
+  expect(
+    await screen.findByRole("heading", { name: "Workspace settings" }),
+  ).toBeVisible();
+});
 
 test("a server error shows that Pooka can't be reached, not signed out", async () => {
   server.use(

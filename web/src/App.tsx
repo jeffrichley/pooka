@@ -1,8 +1,17 @@
-import { Route, Routes } from "react-router";
-import { useMe } from "./api/me";
+import { Link, Outlet, Route, Routes, useOutletContext } from "react-router";
+import { useMe, type Person } from "./api/me";
+import { SignedOutScreen, UnreachableScreen } from "./components/signed-out";
+import { Gallery } from "./gallery/Gallery";
+import { WorkspaceSettings } from "./WorkspaceSettings";
 
-function Home() {
+function reload() {
+  globalThis.location.reload();
+}
+
+/** Every screen behind sign-in: ask who is signed in once, and show what came back. */
+function SignedIn() {
   const me = useMe();
+  const address = globalThis.location.host;
 
   switch (me.status) {
     case "loading":
@@ -12,33 +21,28 @@ function Home() {
         </p>
       );
     case "signed-in":
-      return (
-        <main className="flex flex-col gap-2 p-4 md:p-8">
-          <h1 className="text-xl font-semibold">Pooka</h1>
-          <p className="text-muted-foreground">
-            Signed in as {me.person.subject}
-          </p>
-        </main>
-      );
+      return <Outlet context={me.person} />;
     case "signed-out":
-      return (
-        <main className="flex flex-col gap-2 p-4 md:p-8">
-          <h1 className="text-xl font-semibold">Signed out</h1>
-          <p className="text-muted-foreground">
-            Pooka doesn&apos;t know who you are. Open it through your tailnet.
-          </p>
-        </main>
-      );
+      return <SignedOutScreen address={address} onSignIn={reload} />;
     case "unreachable":
-      return (
-        <main className="flex flex-col gap-2 p-4 md:p-8">
-          <h1 className="text-xl font-semibold">Can&apos;t reach Pooka</h1>
-          <p className="text-muted-foreground">
-            The server didn&apos;t answer. Try again in a moment.
-          </p>
-        </main>
-      );
+      return <UnreachableScreen address={address} onRetry={reload} />;
   }
+}
+
+function Home() {
+  const person = useOutletContext<Person>();
+  return (
+    <main className="flex flex-col gap-2 p-4 md:p-8">
+      <h1 className="text-xl font-semibold">Pooka</h1>
+      <p className="text-muted-foreground">Signed in as {person.subject}</p>
+      <Link
+        to="/settings"
+        className="inline-flex min-h-11 items-center underline"
+      >
+        Workspace settings
+      </Link>
+    </main>
+  );
 }
 
 function NotFound() {
@@ -54,7 +58,11 @@ function NotFound() {
 export function App() {
   return (
     <Routes>
-      <Route path="/" element={<Home />} />
+      <Route element={<SignedIn />}>
+        <Route path="/" element={<Home />} />
+        <Route path="/settings" element={<WorkspaceSettings />} />
+        <Route path="/gallery" element={<Gallery />} />
+      </Route>
       <Route path="*" element={<NotFound />} />
     </Routes>
   );
