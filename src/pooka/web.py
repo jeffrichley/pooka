@@ -1,10 +1,12 @@
 """The web server: the JSON API, and the built web app at `/`."""
 
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request, Response
 
+from pooka.core.blocks import block_schemas
 from pooka.core.person import Person, SubjectRefusedError, sign_in
 from pooka.core.run import (
     DEFAULT_LIST_LIMIT,
@@ -16,7 +18,7 @@ from pooka.core.run import (
 from pooka.core.team import TeamNotFoundError, TeamSummary, list_teams
 from pooka.core.workspace import require_workspace
 from pooka.identity import Verifier, verifier_for
-from pooka.spa import WEB_DIST, mount_app
+from pooka.spa import CSP, WEB_DIST, mount_app
 from pooka.startup import Health, ServerState
 
 
@@ -38,6 +40,17 @@ def create_app(
         The FastAPI app.
     """
     web = FastAPI(title="Pooka")
+
+    @web.middleware("http")
+    async def no_framing_of_the_api(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """No page may frame an API response."""
+        response = await call_next(request)
+        if request.url.path.startswith("/api/"):
+            response.headers["Content-Security-Policy"] = CSP
+        return response
+
     identity = verifier or verifier_for(state.config)
 
     async def current_person(request: Request) -> Person:
@@ -72,9 +85,25 @@ def create_app(
             return await list_teams(session, person.workspace_id)
 
     web.include_router(_runs_router(state, signed_in))
+    _publish_block_schemas(web)
     mount_app(web, app_dist)
 
     return web
+
+
+def _publish_block_schemas(web: FastAPI) -> None:
+    """Put every Block kind in the OpenAPI document, so the web app's types have them."""
+    fastapi_openapi = web.openapi
+
+    def openapi() -> dict[str, Any]:
+        if web.openapi_schema is None:
+            document = fastapi_openapi()
+            document.setdefault("components", {}).setdefault("schemas", {}).update(
+                block_schemas()
+            )
+        return web.openapi_schema or {}
+
+    web.openapi = openapi  # type: ignore[method-assign]  # FastAPI's documented hook for a custom schema
 
 
 def _runs_router(

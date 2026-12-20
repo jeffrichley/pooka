@@ -15,12 +15,18 @@ from fastapi.responses import FileResponse
 WEB_DIST = Path(__file__).parent / "web_dist"
 """Where `just web-build` puts the app, and where the wheel carries it."""
 
-CSP = (
+_CSP_BASE = (
     "default-src 'self'; img-src 'self' data:; connect-src 'self'; "
-    "script-src 'self'; style-src 'self'; frame-ancestors 'none'"
+    "script-src 'self'; style-src 'self'; "
 )
-"""Sent with every HTML response. Block content is untrusted (spec #56), so nothing the
-page loads or runs may come from outside Pooka."""
+CSP = _CSP_BASE + "frame-ancestors 'none'"
+"""Sent with every HTML response, and with the API's. Block content is untrusted (spec
+#56), so nothing the page loads or runs may come from outside Pooka, and nothing may
+frame it."""
+
+GALLERY_CSP = _CSP_BASE + "frame-ancestors 'self'"
+"""Sent with `/gallery` alone: the gallery previews the app at phone width in a frame of
+its own, so Pooka's own pages may frame that one route."""
 
 log = structlog.get_logger()
 
@@ -51,6 +57,7 @@ def mount_app(web: FastAPI, dist: Path = WEB_DIST) -> bool:
         file = (root / path).resolve()
         if file.is_file() and file.is_relative_to(root) and file.name != "index.html":
             return FileResponse(file)
-        return FileResponse(index, headers={"Content-Security-Policy": CSP})
+        policy = GALLERY_CSP if path.rstrip("/") == "gallery" else CSP
+        return FileResponse(index, headers={"Content-Security-Policy": policy})
 
     return True

@@ -7,16 +7,19 @@ import { emptyStates, loadingLabel } from "./fixtures/states";
 import { teamChips } from "./fixtures/teams";
 import { gallerySectionIds } from "./section-ids";
 
-function openGallery() {
+function openGallery(address = "/gallery") {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[address]}>
       <Gallery />
     </MemoryRouter>,
   );
 }
 
+/** What the preview frame shows: the sections alone. */
+const inFrame = "/gallery?frame";
+
 test("the gallery has a section for each id the browser check visits", () => {
-  openGallery();
+  openGallery(inFrame);
 
   const found = screen
     .getAllByRole("region")
@@ -27,7 +30,7 @@ test("the gallery has a section for each id the browser check visits", () => {
 });
 
 test("every fixture appears in the gallery", () => {
-  openGallery();
+  openGallery(inFrame);
 
   for (const fixture of emptyStates) {
     expect(screen.getByText(fixture.title)).toBeVisible();
@@ -39,6 +42,31 @@ test("every fixture appears in the gallery", () => {
   expect(
     screen.getAllByRole("heading", { name: /signed out/i }).length,
   ).toBeGreaterThan(0);
+});
+
+test("each Block kind shows typical, empty and overflow, and the unknown kind its card", () => {
+  openGallery(inFrame);
+
+  for (const id of ["markdown-block", "key-value-block", "link-block"]) {
+    const section = screen.getByRole("region", {
+      name: new RegExp(id.split("-")[0] ?? "", "i"),
+    });
+    for (const state of ["typical", "empty", "overflow"]) {
+      expect(section).toHaveTextContent(state);
+    }
+  }
+  expect(
+    screen.getByRole("region", { name: /unknown kind/i }),
+  ).toHaveTextContent("Can't show this here");
+});
+
+test("the hostile fixture shows nothing that runs or loads", () => {
+  openGallery(inFrame);
+
+  const section = screen.getByRole("region", { name: /hostile/i });
+  expect(section.querySelector("script, img")).toBeNull();
+  expect(section).toHaveTextContent("Click for a prize");
+  expect(screen.queryByRole("link", { name: "Click for a prize" })).toBeNull();
 });
 
 test("the width toggle picks 390px or 1280px", async () => {
@@ -55,6 +83,24 @@ test("the width toggle picks 390px or 1280px", async () => {
   await user.click(phone);
 
   expect(phone).toHaveAttribute("aria-pressed", "true");
+});
+
+test("the preview is a frame of the chosen width, so breakpoints follow it", async () => {
+  const user = userEvent.setup();
+  openGallery();
+
+  await user.click(screen.getByRole("button", { name: "390px" }));
+  const phone = screen.getByTitle("Preview at 390px");
+
+  expect(phone).toHaveAttribute("width", "390");
+  expect(phone).toHaveAttribute("src", "/gallery?frame");
+
+  await user.click(screen.getByRole("button", { name: "1280px" }));
+
+  expect(screen.getByTitle("Preview at 1280px")).toHaveAttribute(
+    "width",
+    "1280",
+  );
 });
 
 test("the gallery has no theme switch: it follows the OS", () => {

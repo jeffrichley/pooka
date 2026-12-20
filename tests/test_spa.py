@@ -104,17 +104,51 @@ async def test_the_app_never_serves_a_file_outside_the_build(
     assert response.text == INDEX
 
 
-@pytest.mark.parametrize("path", ["/", "/index.html", "/some/deep/link"])
-async def test_html_responses_carry_the_csp(
+NO_FRAMING = (
+    "default-src 'self'; img-src 'self' data:; connect-src 'self'; "
+    "script-src 'self'; style-src 'self'; frame-ancestors 'none'"
+)
+GALLERY_FRAMING = NO_FRAMING.replace("frame-ancestors 'none'", "frame-ancestors 'self'")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/",
+        "/index.html",
+        "/some/deep/link",
+        "/settings",
+        "/gallery/other",
+        "/api/health",
+    ],
+)
+async def test_nothing_but_the_gallery_may_be_framed(
     state: ServerState, dist: Path, path: str
 ) -> None:
     async with client(state, dist) as http:
         response = await http.get(path)
 
-    assert response.headers["content-security-policy"] == (
-        "default-src 'self'; img-src 'self' data:; connect-src 'self'; "
-        "script-src 'self'; style-src 'self'; frame-ancestors 'none'"
-    )
+    assert response.headers["content-security-policy"] == NO_FRAMING
+
+
+@pytest.mark.parametrize("path", ["/gallery", "/gallery?frame"])
+async def test_the_gallery_may_be_framed_by_pookas_own_pages(
+    state: ServerState, dist: Path, path: str
+) -> None:
+    async with client(state, dist) as http:
+        response = await http.get(path)
+
+    assert response.headers["content-security-policy"] == GALLERY_FRAMING
+
+
+async def test_an_api_error_may_not_be_framed_either(
+    state: ServerState, dist: Path
+) -> None:
+    async with client(state, dist) as http:
+        response = await http.get("/api/nowhere")
+
+    assert response.status_code == 404
+    assert response.headers["content-security-policy"] == NO_FRAMING
 
 
 async def test_with_no_build_the_api_is_served_alone_and_the_log_says_so(
