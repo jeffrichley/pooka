@@ -207,6 +207,8 @@ test.each([
   "javascript:alert(1)",
   "/api/assets/../secret",
   "/elsewhere/x.png",
+  "/api/assets/",
+  "/api/assets/%2e%2e/secret",
   "data:text/html,<script>1</script>",
 ])("an image with the address %s is never requested", (src) => {
   const { container } = draw({

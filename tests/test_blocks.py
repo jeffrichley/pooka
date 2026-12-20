@@ -98,6 +98,7 @@ def test_a_link_that_is_not_an_http_address_fails(url: str) -> None:
         "data:application/json,{}",
         "file:///etc/passwd",
         "/api/assets/../secrets",
+        "/api/assets/%2e%2e/secrets",
         "/api/assets/a?next=https://evil.example",
         "/api/assets/",
         "/api/other/x.png",
@@ -122,11 +123,23 @@ def test_an_asset_path_or_image_data_uri_validates(src: str) -> None:
     assert require_blocks([{**IMAGE, "src": src}])[0].type == "image"
 
 
-def test_an_image_needs_alt_text_and_sizes_are_positive() -> None:
-    no_alt = {k: v for k, v in IMAGE.items() if k != "alt"}
-    for bad in (no_alt, {**IMAGE, "width": 0}, {**IMAGE, "height": -4}):
-        with pytest.raises(BlocksInvalidError):
-            require_blocks([bad])
+@pytest.mark.parametrize(
+    "image",
+    [
+        {k: v for k, v in IMAGE.items() if k != "alt"},
+        {**IMAGE, "width": 0},
+        {**IMAGE, "height": -4},
+    ],
+    ids=["no alt", "zero width", "negative height"],
+)
+def test_an_image_without_alt_or_with_a_bad_size_is_refused(
+    image: dict[str, Any],
+) -> None:
+    with pytest.raises(BlocksInvalidError):
+        require_blocks([image])
+
+
+def test_an_image_size_is_optional() -> None:
     bare = {k: v for k, v in IMAGE.items() if k not in {"width", "height"}}
     assert dump_blocks(require_blocks([bare]))[0]["width"] is None
 

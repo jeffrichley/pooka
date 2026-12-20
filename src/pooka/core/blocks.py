@@ -128,7 +128,7 @@ class ImageBlock(_Block):
             src.startswith(ASSET_PATH_PREFIX)
             and len(src) > len(ASSET_PATH_PREFIX)
             and ".." not in segments
-            and not any(char in src for char in "\\?#")
+            and not any(char in src for char in "\\?#%")
             and src.isprintable()
         ):
             return src

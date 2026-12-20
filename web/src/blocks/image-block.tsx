@@ -6,7 +6,7 @@ type ImageBlockData = components["schemas"]["ImageBlock"];
 
 /**
  * Whether the app will ask the browser for this address: a Pooka asset path or an inline
- * `data:image/` URI, the same rule the server checks when it takes the Block. It is checked
+ * `data:image/` URI, the server's rule (`ImageBlock` in `core/blocks.py`; keep the two in step) when it takes the Block. It is checked
  * again here because what is drawn may have been stored by an older server, and the page's
  * CSP would refuse anything else only after the request was tried.
  */
@@ -14,8 +14,9 @@ export function isPookaImage(src: string): boolean {
   if (/^data:image\//i.test(src)) return true;
   return (
     src.startsWith("/api/assets/") &&
+    src.length > "/api/assets/".length &&
     !src.split("/").includes("..") &&
-    !/[\\?#]/.test(src)
+    !/[\\?#%]/.test(src)
   );
 }
 
