@@ -17,7 +17,7 @@ export default defineConfig({
   server: { proxy: { "/api": devInstall } },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}"],
+    include: ["src/**/*.test.{ts,tsx}", "lint/**/*.test.ts"],
     setupFiles: ["./src/test/setup.ts"],
     // No mock leaks from one test into the next (handbook testing.md).
     restoreMocks: true,

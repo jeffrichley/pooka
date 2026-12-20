@@ -1,0 +1,8 @@
+.card {
+  color: var(--foreground);
+  background: color-mix(in oklab, var(--primary) 88%, var(--foreground));
+}
+
+#main-content {
+  outline: 2px solid var(--ring);
+}
