@@ -21,7 +21,7 @@ test.each(teamChips)("the Team chip for hue $hue shows its name", (team) => {
 test.each(emptyStates)(
   "the empty state $id shows its title and its sentence",
   (fixture) => {
-    render(
+    const { container } = render(
       <EmptyState
         title={fixture.title}
         {...(fixture.description !== undefined && {
@@ -30,10 +30,9 @@ test.each(emptyStates)(
       />,
     );
 
-    expect(screen.getByText(fixture.title)).toBeVisible();
-    if (fixture.description !== undefined) {
-      expect(screen.getByText(fixture.description)).toBeVisible();
-    }
+    expect(container).toHaveTextContent(
+      `${fixture.title}${fixture.description ?? ""}`,
+    );
   },
 );
 

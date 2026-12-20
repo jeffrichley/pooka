@@ -1,14 +1,12 @@
 import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { gallerySectionIds } from "../src/gallery/section-ids";
+import { gallerySectionIds, galleryWidths } from "../src/gallery/section-ids";
 
 // The browser check (#106): every gallery section, at phone and laptop width, in both
 // modes. It fails on a console error, a sideways-scrolling document, or a serious or
 // critical accessibility violation. It compares no pixels.
 
-const viewports = [390, 1280] as const;
 const schemes = ["light", "dark"] as const;
-const previewWidths = [390, 1280] as const;
 
 /** The gallery is behind sign-in, so the browser is told who is signed in. */
 async function signIn(page: Page) {
@@ -27,7 +25,7 @@ async function expectNoSidewaysScroll(page: Page) {
   expect(overflow, "the document scrolls sideways").toBeLessThanOrEqual(0);
 }
 
-for (const viewport of viewports) {
+for (const viewport of galleryWidths) {
   for (const scheme of schemes) {
     test(`the gallery at ${String(viewport)}px in ${scheme} mode`, async ({
       page,
@@ -46,7 +44,7 @@ for (const viewport of viewports) {
         page.getByRole("heading", { level: 1, name: "Gallery" }),
       ).toBeVisible();
 
-      for (const previewWidth of previewWidths) {
+      for (const previewWidth of galleryWidths) {
         await page
           .getByRole("button", {
             name: `${String(previewWidth)}px`,

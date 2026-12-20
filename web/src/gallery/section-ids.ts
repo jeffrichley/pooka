@@ -9,3 +9,6 @@ export const gallerySectionIds = [
 ] as const;
 
 export type GallerySectionId = (typeof gallerySectionIds)[number];
+
+/** The two widths a phone and a laptop give: the gallery's preview toggle and the browser check's viewports. */
+export const galleryWidths = [390, 1280] as const;

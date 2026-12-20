@@ -7,10 +7,9 @@ import { cn } from "@/lib/utils";
 import { emptyStates, loadError, loadingLabel } from "./fixtures/states";
 import { workspaceAddress } from "./fixtures/screens";
 import { teamChips } from "./fixtures/teams";
-import type { GallerySectionId } from "./section-ids";
+import { galleryWidths, type GallerySectionId } from "./section-ids";
 
-const widths = [390, 1280] as const;
-type Width = (typeof widths)[number];
+type Width = (typeof galleryWidths)[number];
 
 const noop = () => undefined;
 
@@ -113,7 +112,7 @@ export function Gallery() {
         </Link>
         <h1 className="text-2xl font-semibold">Gallery</h1>
         <div role="group" aria-label="Preview width" className="flex gap-2">
-          {widths.map((option) => (
+          {galleryWidths.map((option) => (
             <button
               key={option}
               type="button"
