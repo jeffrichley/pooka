@@ -7,6 +7,8 @@ export interface ShellContext {
   person: Person;
   teams: Teams;
   reloadTeams: () => void;
+  /** Whether a slot on screen holds the chat, so a Team's Chat tab gives way. */
+  chatSlotShown: boolean;
 }
 
 export function useShell(): ShellContext {

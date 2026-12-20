@@ -51,6 +51,18 @@ export const teamViewEmpty: Record<Exclude<TeamView, "settings">, Copy> = {
   },
 };
 
+/** A slot that holds a Run transcript when no Run is open. */
+export const runTranscriptEmpty: Copy = {
+  title: "No Run open",
+  description: "Pick a Run from a Team's Runs to read what the Agent did.",
+};
+
+/** A slot that holds one of a Team's views when there is no Team to show. */
+export const noTeamEmpty: Copy = {
+  title: "No Team open",
+  description: "Open a Team to see its views here.",
+};
+
 export const inboxEmpty = {
   waiting: {
     title: "No Decisions waiting",
