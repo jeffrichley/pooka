@@ -96,11 +96,13 @@ function SlotBody({ slot, children }: { slot: SlotName; children: ReactNode }) {
 function SideOverlay({
   side,
   width,
+  contained,
   onClose,
   children,
 }: {
   side: SideSlot;
   width: number;
+  contained: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -108,15 +110,17 @@ function SideOverlay({
 
   useEffect(() => {
     // Take focus on open, and give it back to whatever had it (the toggle) on close.
+    // A contained stage (the gallery) is a picture of the overlay and keeps focus where it is.
+    if (contained) return;
     const before = document.activeElement;
     panel.current?.focus();
     return () => {
       if (before instanceof HTMLElement) before.focus();
     };
-  }, []);
+  }, [contained]);
 
   return (
-    <div className="fixed inset-0 z-20">
+    <div className={contained ? "absolute inset-0 z-20" : "fixed inset-0 z-20"}>
       <button
         type="button"
         aria-hidden="true"
@@ -157,6 +161,8 @@ export interface SlotsProps {
   renderView: (slot: SlotName, view: SlotView) => ReactNode;
   /** Extra controls in a side slot's header, such as the Team switcher. */
   renderTools?: (slot: SideSlot) => ReactNode;
+  /** Draw inside a box of its own, not the window (the gallery): no `main`, no stolen focus. */
+  contained?: boolean;
 }
 
 /**
@@ -173,7 +179,9 @@ export function Slots({
   onCloseOverlay,
   renderView,
   renderTools,
+  contained = false,
 }: SlotsProps) {
+  const Centre = contained ? "div" : "main";
   const docked = (side: SideSlot) => visible.docked.includes(side);
 
   function side(slot: SideSlot, overlay: boolean) {
@@ -205,7 +213,7 @@ export function Slots({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 pr-safe pl-safe pb-safe">
+    <div className="relative flex min-h-0 flex-1 pr-safe pl-safe pb-safe">
       {docked("left") && (
         <>
           <div
@@ -223,7 +231,7 @@ export function Slots({
           />
         </>
       )}
-      <main className="flex min-w-0 flex-1 flex-col">
+      <Centre className="flex min-w-0 flex-1 flex-col">
         <SlotHeader
           slot="centre"
           value={layout.centre}
@@ -232,7 +240,7 @@ export function Slots({
           }}
         />
         <SlotBody slot="centre">{renderView("centre", layout.centre)}</SlotBody>
-      </main>
+      </Centre>
       {docked("right") && (
         <>
           <Divider
@@ -254,6 +262,7 @@ export function Slots({
         <SideOverlay
           side={visible.overlay}
           width={widths[visible.overlay]}
+          contained={contained}
           onClose={onCloseOverlay}
         >
           {side(visible.overlay, true)}
