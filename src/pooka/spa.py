@@ -17,10 +17,11 @@ WEB_DIST = Path(__file__).parent / "web_dist"
 
 CSP = (
     "default-src 'self'; img-src 'self' data:; connect-src 'self'; "
-    "script-src 'self'; style-src 'self'; frame-ancestors 'none'"
+    "script-src 'self'; style-src 'self'; frame-ancestors 'self'"
 )
 """Sent with every HTML response. Block content is untrusted (spec #56), so nothing the
-page loads or runs may come from outside Pooka."""
+page loads or runs may come from outside Pooka. Only Pooka's own pages may frame it: the
+gallery previews the app at phone width in a frame of its own."""
 
 log = structlog.get_logger()
 

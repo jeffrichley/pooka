@@ -113,7 +113,7 @@ async def test_html_responses_carry_the_csp(
 
     assert response.headers["content-security-policy"] == (
         "default-src 'self'; img-src 'self' data:; connect-src 'self'; "
-        "script-src 'self'; style-src 'self'; frame-ancestors 'none'"
+        "script-src 'self'; style-src 'self'; frame-ancestors 'self'"
     )
 
 
