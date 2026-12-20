@@ -1,0 +1,112 @@
+/*
+ * The design tokens: the only file in the app that holds a raw value (a colour, a size,
+ * a duration). Everything else uses a semantic class such as `bg-card` or `rounded-md`,
+ * and the gate (`just web-check`) fails on a raw value anywhere else.
+ *
+ * The values are the ones approved on #103. Light and dark follow the OS through
+ * `prefers-color-scheme`; there is no switch.
+ */
+
+:root {
+  color-scheme: light dark;
+
+  --background: oklch(0.9851 0 0);
+  --foreground: oklch(0.1408 0.0044 285.82);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.1408 0.0044 285.82);
+  --muted: oklch(0.9674 0.0013 286.38);
+  --muted-foreground: oklch(0.5028 0.0141 285.88);
+  --border: oklch(0.9197 0.004 286.32);
+  --input: oklch(0.6196 0.0134 286);
+  --ring: oklch(0.56 0.1683 42.21);
+  --primary: oklch(0.56 0.1683 42.21);
+  --primary-foreground: oklch(1 0 0);
+  --destructive: oklch(0.5252 0.1994 20.14);
+  --success: oklch(0.4915 0.1357 149.88);
+  --warning: oklch(0.5101 0.106 77.93);
+  --team-1: oklch(0.5174 0.2003 268.13);
+  --team-2: oklch(0.4946 0.0857 188.35);
+  --team-3: oklch(0.5296 0.1996 339.94);
+  --team-4: oklch(0.5019 0.1164 118.29);
+  --team-5: oklch(0.5286 0.2005 300.14);
+  --team-6: oklch(0.5016 0.1059 235.03);
+
+  --duration: 150ms;
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: oklch(0.1408 0.0044 285.82);
+    --foreground: oklch(0.9851 0 0);
+    --card: oklch(0.1785 0.0041 285.98);
+    --card-foreground: oklch(0.9851 0 0);
+    --muted: oklch(0.2277 0.0057 285.93);
+    --muted-foreground: oklch(0.7118 0.0129 286.07);
+    --border: oklch(0.2739 0.0055 286.03);
+    --input: oklch(0.5309 0.0139 285.92);
+    --ring: oklch(0.7247 0.1824 46.21);
+    --primary: oklch(0.7247 0.1824 46.21);
+    --primary-foreground: oklch(0.1408 0.0044 285.82);
+    --destructive: oklch(0.7484 0.1522 19.92);
+    --success: oklch(0.7132 0.1703 150.06);
+    --warning: oklch(0.7371 0.1503 78.06);
+    --team-1: oklch(0.7383 0.1342 268.03);
+    --team-2: oklch(0.7184 0.1098 188.18);
+    --team-3: oklch(0.7525 0.1597 340.15);
+    --team-4: oklch(0.7246 0.1506 118.07);
+    --team-5: oklch(0.7465 0.1502 300.07);
+    --team-6: oklch(0.7243 0.1295 234.86);
+  }
+}
+
+/* `--color-*: initial` removes Tailwind's own palette, so `bg-red-500` doesn't exist. */
+@theme inline {
+  --color-*: initial;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-destructive: var(--destructive);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-team-1: var(--team-1);
+  --color-team-2: var(--team-2);
+  --color-team-3: var(--team-3);
+  --color-team-4: var(--team-4);
+  --color-team-5: var(--team-5);
+  --color-team-6: var(--team-6);
+
+  /* Inter is self-hosted by @fontsource-variable/inter, which registers "Inter Variable". */
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  --text-*: initial;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 2rem;
+
+  --radius-*: initial;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --default-transition-duration: var(--duration);
+  --default-transition-timing-function: var(--ease);
+}
