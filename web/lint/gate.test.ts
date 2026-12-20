@@ -42,11 +42,18 @@ describe("ESLint over .ts and .tsx", () => {
     },
   );
 
-  test("each kind of colour literal fails no-restricted-syntax", async () => {
+  test("each kind of colour literal fails no-colour-literal", async () => {
     const ids = await ruleIdsFor("colour-literal.tsx");
 
-    // hex, short hex, rgb(, hsl(, oklch(, one in a template, and one in a style prop.
-    expect(ids.filter((id) => id === "no-restricted-syntax")).toHaveLength(7);
+    // A hex in a colour key, rgb(, hsl(, oklch(, a hex in a style prop, one in a template
+    // and one in a class helper. The bare `accent` constant styles nothing, so it passes.
+    expect(ids.filter((id) => id === "pooka/no-colour-literal")).toHaveLength(
+      7,
+    );
+  });
+
+  test("a hex shape in text, such as PR #123, passes", async () => {
+    expect(await ruleIdsFor("hex-in-text.tsx")).toEqual([]);
   });
 
   test("tokens and semantic classes pass", async () => {

@@ -22,14 +22,74 @@ export const colourLiteralPattern = `${hex}|${func}`;
 const message =
   "Raw colour: use a semantic token class such as bg-card. Raw values live only in src/tokens.css.";
 
-// esquery reads the pattern between slashes, so a slash inside it must be escaped.
-const selectorPattern = colourLiteralPattern.replaceAll("/", String.raw`\/`);
+const hexColour = new RegExp(hex);
+const colourFunction = new RegExp(func);
 
-/** ESLint's `no-restricted-syntax` entries for a colour literal in a string or template. */
-export const colourLiteralSelectors = [
-  { selector: `Literal[value=/${selectorPattern}/]`, message },
-  { selector: `TemplateElement[value.raw=/${selectorPattern}/]`, message },
-];
+/** The class-name helpers whose string arguments are class names. */
+const classHelpers = /^(cn|clsx|cva|twMerge)$/;
+/** An object key that styles a colour, such as `color`, `backgroundColor` or `stroke`. */
+const colourKey =
+  /colou?r|background|border|outline|fill|stroke|shadow|caret|accent/i;
+
+/**
+ * Whether a node sits where a colour takes effect: a `className` or `style` prop, a class
+ * helper's arguments, or an object key that styles a colour. Text such as "PR #123" elsewhere
+ * is content, not colour, so a hex shape there is left alone.
+ * @param {import("eslint").Rule.Node} node
+ */
+function inStylingContext(node) {
+  for (let at = node.parent; at; at = at.parent) {
+    if (at.type === "JSXAttribute") {
+      // ESLint's node types leave JSX out, so name the shape read here.
+      const attribute =
+        /** @type {{ name: { type: string; name?: string } }} */ (
+          /** @type {unknown} */ (at)
+        );
+      return /^(className|style)$/.test(attribute.name.name ?? "");
+    }
+    if (
+      at.type === "CallExpression" &&
+      at.callee.type === "Identifier" &&
+      classHelpers.test(at.callee.name)
+    ) {
+      return true;
+    }
+    if (at.type === "Property" && !at.computed) {
+      const key =
+        at.key.type === "Identifier" ? at.key.name : String(at.key.value);
+      if (colourKey.test(key)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Fails a colour literal in code: a colour function such as `rgb(` or `oklch(` anywhere, and
+ * a hex colour where it styles something.
+ * @type {import("eslint").Rule.RuleModule}
+ */
+const noColourLiteral = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    /** @param {import("eslint").Rule.Node} node @param {string} text */
+    function check(node, text) {
+      if (
+        colourFunction.test(text) ||
+        (hexColour.test(text) && inStylingContext(node))
+      ) {
+        context.report({ node, message });
+      }
+    }
+    return {
+      Literal(node) {
+        if (typeof node.value === "string") check(node, node.value);
+      },
+      TemplateElement(node) {
+        check(node, node.value.raw);
+      },
+    };
+  },
+};
 
 /**
  * The gate's rules for `.ts` and `.tsx`, in ESLint flat-config form.
@@ -39,7 +99,10 @@ export const gateConfig = [
   {
     files: ["**/*.{ts,tsx}"],
     languageOptions: { parser: tseslint.parser },
-    plugins: { "better-tailwindcss": betterTailwindcss },
+    plugins: {
+      "better-tailwindcss": betterTailwindcss,
+      pooka: { rules: { "no-colour-literal": noColourLiteral } },
+    },
     settings: { "better-tailwindcss": { entryPoint } },
     rules: {
       "better-tailwindcss/no-unknown-classes": "error",
@@ -55,7 +118,7 @@ export const gateConfig = [
           ],
         },
       ],
-      "no-restricted-syntax": ["error", ...colourLiteralSelectors],
+      "pooka/no-colour-literal": "error",
     },
   },
 ];
