@@ -108,6 +108,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Block: components["schemas"]["MarkdownBlock"] | components["schemas"]["KeyValueBlock"] | components["schemas"]["LinkBlock"];
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -125,6 +126,63 @@ export interface components {
             runs: components["schemas"]["RunsStatus"];
             /** Up */
             up: boolean;
+        };
+        /**
+         * KeyValueBlock
+         * @description A list of labelled facts.
+         */
+        KeyValueBlock: {
+            /** Id */
+            id: string;
+            /** Items */
+            items: components["schemas"]["KeyValueItem"][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "key_value";
+        };
+        /**
+         * KeyValueItem
+         * @description One row of a key-value Block.
+         */
+        KeyValueItem: {
+            /** Key */
+            key: string;
+            /** Value */
+            value: string;
+        };
+        /**
+         * LinkBlock
+         * @description A link: a label and a web address the client shows the domain of.
+         */
+        LinkBlock: {
+            /** Id */
+            id: string;
+            /** Label */
+            label: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "link";
+            /** Url */
+            url: string;
+        };
+        /**
+         * MarkdownBlock
+         * @description GitHub-flavoured markdown. The client drops raw HTML and images.
+         */
+        MarkdownBlock: {
+            /** Id */
+            id: string;
+            /** Text */
+            text: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "markdown";
         };
         /**
          * Person
