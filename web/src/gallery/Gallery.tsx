@@ -1,13 +1,32 @@
-import { useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type SyntheticEvent,
+} from "react";
+import { Link, useSearchParams } from "react-router";
+import { Blocks, BlockView } from "@/blocks/blocks";
 import { EmptyState, ErrorState, LoadingState } from "@/components/empty-state";
 import { SignedOutScreen, UnreachableScreen } from "@/components/signed-out";
 import { TeamChip } from "@/components/team-chip";
 import { cn } from "@/lib/utils";
+import {
+  hostileBlock,
+  keyValueFixtures,
+  linkFixtures,
+  markdownFixtures,
+  unknownBlock,
+  type BlockFixture,
+} from "./fixtures/blocks";
 import { emptyStates, loadError, loadingLabel } from "./fixtures/states";
 import { workspaceAddress } from "./fixtures/screens";
 import { teamChips } from "./fixtures/teams";
-import { galleryWidths, type GallerySectionId } from "./section-ids";
+import {
+  gallerySectionIds,
+  galleryWidths,
+  type GallerySectionId,
+} from "./section-ids";
 
 type Width = (typeof galleryWidths)[number];
 
@@ -22,6 +41,16 @@ function State({ name, children }: { name: string; children: ReactNode }) {
       </div>
     </div>
   );
+}
+
+function blockStates(fixtures: readonly BlockFixture[]) {
+  return fixtures.map((fixture) => (
+    <State key={fixture.block.id} name={fixture.state}>
+      <div className="p-4">
+        <BlockView block={fixture.block} />
+      </div>
+    </State>
+  ));
 }
 
 const sections: Record<
@@ -65,6 +94,38 @@ const sections: Record<
       </State>
     ),
   },
+  "markdown-block": {
+    title: "Markdown Block",
+    render: () => blockStates(markdownFixtures),
+  },
+  "key-value-block": {
+    title: "Key-value Block",
+    render: () => blockStates(keyValueFixtures),
+  },
+  "link-block": {
+    title: "Link Block",
+    render: () => blockStates(linkFixtures),
+  },
+  "unknown-block": {
+    title: "Unknown kind",
+    render: () => (
+      <State name="A kind this app doesn't know">
+        <div className="p-4">
+          <Blocks blocks={[unknownBlock]} />
+        </div>
+      </State>
+    ),
+  },
+  "hostile-block": {
+    title: "Hostile content",
+    render: () => (
+      <State name="Markdown with a script, outside images and a javascript: link">
+        <div className="p-4">
+          <BlockView block={hostileBlock} />
+        </div>
+      </State>
+    ),
+  },
   "signed-out": {
     title: "Signed-out screen",
     render: () => (
@@ -90,16 +151,80 @@ const sections: Record<
   },
 };
 
-const order = Object.keys(sections) as GallerySectionId[];
-
 /** Where the gallery starts: the preview width that matches the window. */
 function startWidth(): Width {
   return globalThis.innerWidth >= 1280 ? 1280 : 390;
 }
 
+/** Every section, in the page order the browser check also uses. */
+function GallerySections() {
+  return (
+    <main className="flex flex-col gap-10 p-4">
+      <h1 className="sr-only">Gallery preview</h1>
+      {gallerySectionIds.map((id) => (
+        <section
+          key={id}
+          id={id}
+          aria-labelledby={`${id}-title`}
+          className="flex flex-col gap-4"
+        >
+          <h2 id={`${id}-title`} className="text-xl font-semibold">
+            {sections[id].title}
+          </h2>
+          {sections[id].render()}
+        </section>
+      ))}
+    </main>
+  );
+}
+
+/**
+ * The gallery's sections in a frame of the chosen width. A box that only narrows would leave
+ * breakpoints such as `md:` following the real window; a frame is its own viewport, so
+ * they answer to 390px like a real phone. It is the app's own page (`?frame`), so it is
+ * same-origin, and it follows the OS's mode like any other page.
+ */
+function PreviewFrame({ width }: { width: Width }) {
+  const [height, setHeight] = useState(800);
+  const watching = useRef<ResizeObserver | null>(null);
+
+  useEffect(
+    () => () => {
+      watching.current?.disconnect();
+    },
+    [],
+  );
+
+  /** Once the frame has loaded, grow it to fit its page, so it never scrolls inside. */
+  function followContent(event: SyntheticEvent<HTMLIFrameElement>) {
+    watching.current?.disconnect();
+    const page = event.currentTarget.contentDocument;
+    if (page === null) return;
+    const observer = new ResizeObserver(() => {
+      setHeight(page.documentElement.scrollHeight);
+    });
+    observer.observe(page.body);
+    watching.current = observer;
+  }
+
+  return (
+    <iframe
+      title={`Preview at ${String(width)}px`}
+      src="/gallery?frame"
+      width={width}
+      height={height}
+      onLoad={followContent}
+      className="mx-auto block border-0"
+    />
+  );
+}
+
 /** Every component in every state, at a chosen width, in the OS's own mode. */
 export function Gallery() {
+  const [params] = useSearchParams();
   const [width, setWidth] = useState<Width>(startWidth);
+
+  if (params.has("frame")) return <GallerySections />;
 
   return (
     <main className="flex flex-col gap-6 p-4 md:p-8">
@@ -138,26 +263,7 @@ export function Gallery() {
         tabIndex={0}
         className="overflow-x-auto rounded-lg border border-border"
       >
-        <div
-          className={cn(
-            "@container mx-auto flex flex-col gap-10 p-4",
-            width === 390 ? "w-97.5" : "w-320",
-          )}
-        >
-          {order.map((id) => (
-            <section
-              key={id}
-              id={id}
-              aria-labelledby={`${id}-title`}
-              className="flex flex-col gap-4"
-            >
-              <h2 id={`${id}-title`} className="text-xl font-semibold">
-                {sections[id].title}
-              </h2>
-              {sections[id].render()}
-            </section>
-          ))}
-        </div>
+        <PreviewFrame width={width} />
       </div>
     </main>
   );

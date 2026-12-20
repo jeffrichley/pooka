@@ -6,6 +6,11 @@ export const gallerySectionIds = [
   "empty-state",
   "team-chip",
   "signed-out",
+  "markdown-block",
+  "key-value-block",
+  "link-block",
+  "unknown-block",
+  "hostile-block",
 ] as const;
 
 export type GallerySectionId = (typeof gallerySectionIds)[number];
