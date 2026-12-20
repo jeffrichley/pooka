@@ -46,7 +46,8 @@ _Avoid_: Bot, worker, assistant
 
 **Message**:
 Something the **Person**, a **Lead** or an **Agent** says to another of them, which wakes the one it's sent to; who may message whom is granted like any tool, and a **Lead** is told of every **Message** to its **Agents**. A **Message** never carries work: work moves only as **Items** on a **Queue**.
-_Avoid_: Mail, inbox, DM, chat
+_Avoid_: Mail, DM
+"Inbox" and "Chat" name screens in the web app (the inbox of **Decisions** waiting on the **Person**, a **Team**'s Chat view), never the thing itself, which is a **Message**.
 
 **Schedule**:
 When an **Agent** wakes or a **Chore** runs, on a clock, recurring or once.
