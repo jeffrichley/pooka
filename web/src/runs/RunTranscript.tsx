@@ -144,14 +144,26 @@ export function TranscriptStates({
  * One Run's transcript, given only the Run's id: it fetches the Run and its transcript
  * itself, so it can sit in any slot or page. `hue` is the Team's, when the host knows it.
  */
-export function RunTranscript({ runId, hue }: { runId: string; hue?: number }) {
+export function RunTranscript({
+  runId,
+  hue,
+  team,
+}: {
+  runId: string;
+  hue?: number;
+  /** The Team whose address this is, when the host has one: another Team's Run is not found there. */
+  team?: string;
+}) {
   const run = useRun(runId);
   const transcript = useTranscript(runId);
 
   return (
     <div className="@container rounded-lg border border-border bg-card text-card-foreground">
       {run.loaded.status === "loading" && <LoadingState label="Loading Run" />}
-      {run.loaded.status === "missing" && (
+      {(run.loaded.status === "missing" ||
+        (run.loaded.status === "ready" &&
+          team !== undefined &&
+          run.loaded.data.team !== team)) && (
         <EmptyState
           title="No such Run"
           description="This Workspace has no Run with that id."
@@ -167,22 +179,23 @@ export function RunTranscript({ runId, hue }: { runId: string; hue?: number }) {
           }}
         />
       )}
-      {run.loaded.status === "ready" && (
-        <>
-          <RunHeader
-            run={run.loaded.data}
-            {...(hue !== undefined && { hue })}
-          />
-          <div className="border-t border-border">
-            <TranscriptStates
-              transcript={transcript.loaded}
-              agent={run.loaded.data.agent}
-              running={run.loaded.data.outcome === null}
-              onRetry={transcript.reload}
+      {run.loaded.status === "ready" &&
+        (team === undefined || run.loaded.data.team === team) && (
+          <>
+            <RunHeader
+              run={run.loaded.data}
+              {...(hue !== undefined && { hue })}
             />
-          </div>
-        </>
-      )}
+            <div className="border-t border-border">
+              <TranscriptStates
+                transcript={transcript.loaded}
+                agent={run.loaded.data.agent}
+                running={run.loaded.data.outcome === null}
+                onRetry={transcript.reload}
+              />
+            </div>
+          </>
+        )}
     </div>
   );
 }

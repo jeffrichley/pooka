@@ -303,3 +303,12 @@ test("the gallery's Run row section shows every outcome, and a Run still going",
     ).toBeGreaterThan(0);
   }
 });
+
+test("a Run's URL under another Team's name does not show the Run", async () => {
+  serveRuns([runsByOutcome.succeeded], transcriptEvents);
+
+  openApp(`/teams/Writing/runs/${runsByOutcome.succeeded.id}`);
+
+  expect(await screen.findByText("No such Run")).toBeVisible();
+  expect(screen.queryByRole("list", { name: "Transcript" })).toBeNull();
+});

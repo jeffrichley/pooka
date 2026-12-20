@@ -22,7 +22,7 @@ export function TeamRun() {
       >
         All Runs
       </Link>
-      <RunTranscript runId={run} hue={team.hue} />
+      <RunTranscript runId={run} hue={team.hue} team={team.name} />
     </div>
   );
 }

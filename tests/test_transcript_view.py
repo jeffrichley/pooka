@@ -51,3 +51,19 @@ def test_lines_that_are_not_events_are_skipped_by_both_views() -> None:
 
     assert [event.text for event in transcript_events(lines)] == ["hi"]
     assert render_transcript(lines) == ["user: hi"]
+
+
+def test_the_cli_lines_keep_their_wording_for_every_part() -> None:
+    lines = [
+        line("assistant", {"id": "a", "name": "Bash", "input": {"cmd": "ls"}}),
+        line("user", {"tool_use_id": "a", "content": "boom", "is_error": True}),
+        line("user", {"tool_use_id": "b", "content": "fine"}),
+        json.dumps({"type": "result", "outcome": "failed"}),
+    ]
+
+    assert render_transcript(lines) == [
+        'assistant: tool call Bash {"cmd": "ls"}',
+        "user: tool error: boom",
+        "user: tool result: fine",
+        "result: failed",
+    ]
