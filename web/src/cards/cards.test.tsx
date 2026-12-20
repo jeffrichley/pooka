@@ -288,7 +288,7 @@ test("an unread Notice says it is unread, and carries its message", () => {
   const notice = openNotice(false);
 
   expect(screen.getByText(/Unread/)).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: /Unread.*/ })).toHaveTextContent(
+  expect(screen.getByRole("heading", { name: /Unread/ })).toHaveTextContent(
     notice.title,
   );
   expect(screen.getByText(notice.message)).toBeVisible();
