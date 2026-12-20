@@ -5,7 +5,7 @@ set shell := ["sh", "-cu"]
 # `just check` is the gate. People, agents and CI run this one recipe, in this order,
 # and each step fails the whole. The workflow names no tool this file does not, which is
 # what makes green here mean green in CI.
-check: lint format-check typecheck vulture migrations test web-check
+check: lint format-check typecheck vulture migrations test web-check web-e2e
 
 # The auto-fixing half of the gate.
 fix: lint-fix format web-fix
@@ -61,6 +61,12 @@ web-check: web-install web-types-check
     cd web && npm run typecheck
     cd web && npm test
     just web-build
+
+# The gallery in a real browser (Chromium): every section at 390px and 1280px, light and
+# dark. It fails on a console error, a sideways-scrolling document or a serious axe
+# violation. A fresh machine needs `cd web && npx playwright install chromium` once.
+web-e2e: web-build
+    cd web && npm run e2e
 
 web-install:
     cd web && npm ci --no-audit --no-fund
