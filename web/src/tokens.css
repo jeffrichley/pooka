@@ -1,6 +1,6 @@
 /*
- * The design tokens: the only file in the app that holds a raw value (a colour, a size,
- * a duration). Everything else uses a semantic class such as `bg-card` or `rounded-md`,
+ * The design tokens: the only file in the app that holds a raw colour, type size, radius or
+ * duration. Everything else uses a semantic class such as `bg-card` or `rounded-md`,
  * and the gate (`just web-check`) fails on a raw value anywhere else.
  *
  * The values are the ones approved on #103. Light and dark follow the OS through

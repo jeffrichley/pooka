@@ -33,7 +33,7 @@ export function findColourLiterals(css) {
 export function cssFilesToCheck(folder) {
   return readdirSync(folder, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(".css"))
-    .filter((entry) => entry.name !== tokensFile)
+    .filter((entry) => entry.name !== tokensFile || entry.parentPath !== folder)
     .map((entry) => path.join(entry.parentPath, entry.name));
 }
 

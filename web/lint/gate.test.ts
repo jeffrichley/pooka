@@ -1,3 +1,4 @@
+// @vitest-environment node
 // The gate's own rules (spec #56, "The gate's own rules"): each one must fail on a bad
 // fixture, so a rule can't be quietly loosened. Here the class names and the literals are
 // the point, so this is the one place a test checks them.
