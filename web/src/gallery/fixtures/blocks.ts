@@ -106,6 +106,218 @@ export const linkFixtures: readonly BlockFixture[] = [
   },
 ];
 
+export const tableFixtures: readonly BlockFixture[] = [
+  {
+    state: "typical",
+    block: {
+      id: "table-typical",
+      type: "table",
+      caption: "Words per page",
+      columns: ["Page", "Words", "Status"],
+      rows: [
+        ["Intro", "420", "Done"],
+        ["Method", "1,310", "Done"],
+        ["Results", "2,050", "In review"],
+      ],
+    },
+  },
+  {
+    state: "empty",
+    block: {
+      id: "table-empty",
+      type: "table",
+      caption: null,
+      columns: ["Page", "Words"],
+      rows: [],
+    },
+  },
+  {
+    // A long table (40 rows) that is also wide (12 columns): it scrolls both ways.
+    state: "overflow",
+    block: {
+      id: "table-overflow",
+      type: "table",
+      caption: "Forty rows, twelve columns",
+      columns: Array.from(
+        { length: 12 },
+        (_, column) => `Column ${String(column + 1)}`,
+      ),
+      rows: Array.from({ length: 40 }, (_, row) =>
+        Array.from({ length: 12 }, (_, column) =>
+          column === 0
+            ? `Row ${String(row + 1)}`
+            : column === 11
+              ? longWord
+              : String((row + 1) * (column + 1) * 17),
+        ),
+      ),
+    },
+  },
+];
+
+const typicalPatch = [
+  "diff --git a/notes/plan.md b/notes/plan.md",
+  "--- a/notes/plan.md",
+  "+++ b/notes/plan.md",
+  "@@ -1,5 +1,5 @@",
+  " # Plan",
+  " ",
+  "-Read the old report.",
+  "+Read the new report, then file the summary.",
+  " ",
+  " Done when the summary is filed.",
+].join("\n");
+
+const longPatch = [
+  "@@ -1,250 +1,250 @@",
+  ...Array.from({ length: 250 }, (_, index) => {
+    const n = String(index + 1);
+    return index % 5 === 2
+      ? `-    old_value_${n} = compute(${n})  # ${longWord}`
+      : index % 5 === 3
+        ? `+    new_value_${n} = compute(${n})  # ${longWord}`
+        : `     unchanged_${n}()`;
+  }),
+].join("\n");
+
+export const diffFixtures: readonly BlockFixture[] = [
+  {
+    state: "typical",
+    block: {
+      id: "diff-typical",
+      type: "diff",
+      path: "notes/plan.md",
+      patch: typicalPatch,
+    },
+  },
+  {
+    state: "empty",
+    block: { id: "diff-empty", type: "diff", path: "notes/plan.md", patch: "" },
+  },
+  {
+    // 500 lines: the 250 above, each a change or a line of context.
+    state: "overflow",
+    block: {
+      id: "diff-overflow",
+      type: "diff",
+      path: `src/${"deeply/nested/".repeat(6)}${longWord}.py`,
+      patch: [
+        longPatch,
+        longPatch.replace("@@ -1,250 +1,250 @@", "@@ -251,250 +251,250 @@"),
+      ].join("\n"),
+    },
+  },
+];
+
+/** A 640 x 360 grey picture, inline so the gallery needs no file. */
+const pictureData =
+  "data:image/svg+xml," +
+  encodeURIComponent(
+    "<svg xmlns='http://www.w3.org/2000/svg' width='640' height='360'><rect width='640' height='360' fill='gray'/><text x='320' y='190' font-size='32' text-anchor='middle' fill='white'>Picture</text></svg>",
+  );
+
+/** One transparent pixel: an image Block with nothing to show. */
+const blankData =
+  "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+
+export const imageFixtures: readonly BlockFixture[] = [
+  {
+    state: "typical",
+    block: {
+      id: "image-typical",
+      type: "image",
+      src: pictureData,
+      alt: "A grey picture with the word Picture on it",
+      width: 640,
+      height: 360,
+    },
+  },
+  {
+    state: "empty",
+    block: {
+      id: "image-empty",
+      type: "image",
+      src: blankData,
+      alt: "",
+      width: null,
+      height: null,
+    },
+  },
+  {
+    state: "overflow",
+    block: {
+      id: "image-overflow",
+      type: "image",
+      src: pictureData.replace("width='640'", "width='4000'"),
+      alt: `A very wide picture ${longWord}`,
+      width: 4000,
+      height: 360,
+    },
+  },
+];
+
+/** An image that can't load: the bytes are not a picture. */
+export const brokenImage: Block = {
+  id: "image-broken",
+  type: "image",
+  src: "data:image/png;base64,AAAA",
+  alt: "A chart of this week's cost",
+  width: 640,
+  height: 360,
+};
+
+export type ButtonsBlockData = Extract<Block, { type: "buttons" }>;
+
+const typicalButtons: ButtonsBlockData = {
+  id: "buttons-typical",
+  type: "buttons",
+  buttons: [
+    { label: "Approve", action: "approve", style: "primary" },
+    { label: "Ask for changes", action: "changes", style: "secondary" },
+  ],
+};
+
+export const buttonsFixtures: readonly BlockFixture[] = [
+  { state: "typical", block: typicalButtons },
+  {
+    state: "empty",
+    block: { id: "buttons-empty", type: "buttons", buttons: [] },
+  },
+  {
+    state: "overflow",
+    block: {
+      id: "buttons-overflow",
+      type: "buttons",
+      buttons: [
+        {
+          label: `A label that is far too long ${longWord}`,
+          action: "long",
+          style: "primary",
+        },
+        ...Array.from<unknown, ButtonsBlockData["buttons"][number]>(
+          { length: 11 },
+          (_, index) => ({
+            label: `Option number ${String(index + 1)}`,
+            action: `option-${String(index + 1)}`,
+            style: index === 10 ? "destructive" : "secondary",
+          }),
+        ),
+      ],
+    },
+  },
+];
+
+/** The same buttons with a destructive one, for the disabled and pending states. */
+export const buttonsWithDestructive: ButtonsBlockData = {
+  id: "buttons-states",
+  type: "buttons",
+  buttons: [
+    { label: "Approve", action: "approve", style: "primary" },
+    { label: "Ask for changes", action: "changes", style: "secondary" },
+    { label: "Reject", action: "reject", style: "destructive" },
+  ],
+};
+
 /** A Block of a kind a newer server sends and this app has never heard of. */
 export const unknownBlock: AnyBlock = { id: "unknown-1", type: "sparkline" };
 

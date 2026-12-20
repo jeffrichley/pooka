@@ -27,6 +27,11 @@ from pydantic import (
 ALLOWED_LINK_SCHEMES = frozenset({"http", "https"})
 """The only URL schemes a link may use. `javascript:`, `data:` and the rest fail."""
 
+ASSET_PATH_PREFIX = "/api/assets/"
+"""Where Pooka serves its own files from: the only path an image may name."""
+
+IMAGE_DATA_PREFIX = "data:image/"
+
 BlockId = Annotated[str, Field(min_length=1)]
 
 
@@ -82,8 +87,85 @@ class LinkBlock(_Block):
         return url
 
 
+class TableBlock(_Block):
+    """A grid of text cells. A wide or long table scrolls inside its card."""
+
+    type: Literal["table"]
+    columns: list[str]
+    rows: list[list[str]]
+    caption: str | None = None
+
+
+class DiffBlock(_Block):
+    """A change to one file, as a unified diff the client draws line by line."""
+
+    type: Literal["diff"]
+    path: str
+    patch: str
+
+
+class ImageBlock(_Block):
+    """A picture that can only come from Pooka itself.
+
+    `src` is a Pooka asset path or an inline `data:image/...` URI, so content from an
+    Agent can never make the browser fetch from anywhere else.
+    """
+
+    type: Literal["image"]
+    src: str
+    alt: str
+    width: Annotated[int, Field(gt=0)] | None = None
+    height: Annotated[int, Field(gt=0)] | None = None
+
+    @field_validator("src")
+    @classmethod
+    def _from_pooka(cls, src: str) -> str:
+        """Accept only a Pooka asset path or a `data:image/` URI."""
+        if src.lower().startswith(IMAGE_DATA_PREFIX):
+            return src
+        segments = src.split("/")
+        if (
+            src.startswith(ASSET_PATH_PREFIX)
+            and len(src) > len(ASSET_PATH_PREFIX)
+            and ".." not in segments
+            and not any(char in src for char in "\\?#%")
+            and src.isprintable()
+        ):
+            return src
+        raise ValueError(
+            f"an image must come from {ASSET_PATH_PREFIX}... or be a data:image/ URI"
+        )
+
+
+ButtonStyle = Literal["primary", "secondary", "destructive"]
+
+
+class ButtonItem(BaseModel):
+    """One button: what it says, the action it reports when pressed, and how it looks."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str
+    action: str
+    style: ButtonStyle
+
+
+class ButtonsBlock(_Block):
+    """A row of buttons. Pressing one reports `{block_id, action}`."""
+
+    type: Literal["buttons"]
+    buttons: list[ButtonItem]
+
+
 type Block = Annotated[
-    MarkdownBlock | KeyValueBlock | LinkBlock, Field(discriminator="type")
+    MarkdownBlock
+    | KeyValueBlock
+    | TableBlock
+    | DiffBlock
+    | LinkBlock
+    | ImageBlock
+    | ButtonsBlock,
+    Field(discriminator="type"),
 ]
 """Any Block, told apart by `type`."""
 

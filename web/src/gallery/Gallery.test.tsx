@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { expect, test } from "vitest";
@@ -47,10 +47,16 @@ test("every fixture appears in the gallery", () => {
 test("each Block kind shows typical, empty and overflow, and the unknown kind its card", () => {
   openGallery(inFrame);
 
-  for (const id of ["markdown-block", "key-value-block", "link-block"]) {
-    const section = screen.getByRole("region", {
-      name: new RegExp(id.split("-")[0] ?? "", "i"),
-    });
+  for (const title of [
+    "Markdown Block",
+    "Key-value Block",
+    "Link Block",
+    "Table Block",
+    "Diff Block",
+    "Image Block",
+    "Buttons Block",
+  ]) {
+    const section = screen.getByRole("region", { name: title });
     for (const state of ["typical", "empty", "overflow"]) {
       expect(section).toHaveTextContent(state);
     }
@@ -58,6 +64,20 @@ test("each Block kind shows typical, empty and overflow, and the unknown kind it
   expect(
     screen.getByRole("region", { name: /unknown kind/i }),
   ).toHaveTextContent("Can't show this here");
+});
+
+test("the image shows its broken state, and the buttons their disabled and pending states", () => {
+  openGallery(inFrame);
+
+  expect(screen.getByRole("region", { name: "Image Block" })).toHaveTextContent(
+    "broken",
+  );
+  const buttons = screen.getByRole("region", { name: "Buttons Block" });
+  expect(buttons).toHaveTextContent("disabled");
+  expect(buttons).toHaveTextContent("pending");
+  expect(within(buttons).getAllByRole("button", { busy: true })).toHaveLength(
+    1,
+  );
 });
 
 test("the hostile fixture shows nothing that runs or loads", () => {

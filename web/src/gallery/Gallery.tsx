@@ -12,10 +12,16 @@ import { SignedOutScreen, UnreachableScreen } from "@/components/signed-out";
 import { TeamChip } from "@/components/team-chip";
 import { cn } from "@/lib/utils";
 import {
+  brokenImage,
+  buttonsFixtures,
+  buttonsWithDestructive,
+  diffFixtures,
   hostileBlock,
+  imageFixtures,
   keyValueFixtures,
   linkFixtures,
   markdownFixtures,
+  tableFixtures,
   unknownBlock,
   type BlockFixture,
 } from "./fixtures/blocks";
@@ -128,6 +134,51 @@ const sections: Record<
   "link-block": {
     title: "Link Block",
     render: () => blockStates(linkFixtures),
+  },
+  "table-block": {
+    title: "Table Block",
+    render: () => blockStates(tableFixtures),
+  },
+  "diff-block": {
+    title: "Diff Block",
+    render: () => blockStates(diffFixtures),
+  },
+  "image-block": {
+    title: "Image Block",
+    render: () => (
+      <>
+        {blockStates(imageFixtures)}
+        <State name="broken">
+          <div className="p-4">
+            <BlockView block={brokenImage} />
+          </div>
+        </State>
+      </>
+    ),
+  },
+  "buttons-block": {
+    title: "Buttons Block",
+    render: () => (
+      <>
+        {blockStates(buttonsFixtures)}
+        <State name="disabled">
+          <div className="p-4">
+            <BlockView
+              block={buttonsWithDestructive}
+              buttons={{ disabled: true, onAction: noop }}
+            />
+          </div>
+        </State>
+        <State name="pending">
+          <div className="p-4">
+            <BlockView
+              block={buttonsWithDestructive}
+              buttons={{ pendingAction: "approve", onAction: noop }}
+            />
+          </div>
+        </State>
+      </>
+    ),
   },
   "unknown-block": {
     title: "Unknown kind",
