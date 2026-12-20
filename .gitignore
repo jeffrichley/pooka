@@ -11,3 +11,7 @@ stress-report.xml
 .ruff_cache/
 .hypothesis/
 dist/
+
+# The web app: its install and its build, which `pooka serve` serves.
+web/node_modules/
+src/pooka/web_dist/
