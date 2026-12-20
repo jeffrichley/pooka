@@ -11,6 +11,7 @@ import {
   writing,
 } from "@/gallery/fixtures/shell";
 import { server } from "@/test/server";
+import { setViewport } from "@/test/viewport";
 import {
   inboxEmpty,
   teamSections,
@@ -294,6 +295,7 @@ test("there is no jump-to search in the shell", async () => {
 });
 
 test("the Teams drawer opens from the top bar, lists the Teams and closes on a choice", async () => {
+  setViewport(390);
   signIn();
   const user = userEvent.setup();
   openApp();
@@ -311,6 +313,7 @@ test("the Teams drawer opens from the top bar, lists the Teams and closes on a c
 });
 
 test("the Teams drawer closes on Escape", async () => {
+  setViewport(390);
   signIn();
   const user = userEvent.setup();
   openApp();
@@ -322,6 +325,7 @@ test("the Teams drawer closes on Escape", async () => {
 });
 
 test("the Teams button says whether the drawer is open", async () => {
+  setViewport(390);
   signIn();
   const user = userEvent.setup();
   openApp();
@@ -334,6 +338,7 @@ test("the Teams button says whether the drawer is open", async () => {
 });
 
 test("closing the Teams drawer gives focus back to the menu button", async () => {
+  setViewport(390);
   signIn();
   const user = userEvent.setup();
   openApp();

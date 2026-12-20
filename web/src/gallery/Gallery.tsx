@@ -50,6 +50,8 @@ import {
   runsByOutcome,
   transcriptEvents,
 } from "./fixtures/runs";
+import { slotFixtures, type SlotFixture } from "./fixtures/slots";
+import { SlotStage } from "./SlotStage";
 import { emptyStates, loadError, loadingLabel } from "./fixtures/states";
 import { workspaceAddress } from "./fixtures/screens";
 import { teamChips } from "./fixtures/teams";
@@ -91,6 +93,17 @@ function Frame({ name, children }: { name: string; children: ReactNode }) {
       <div className="p-4">{children}</div>
     </State>
   );
+}
+
+/** The shell's arrangements of the slots for one kind of window. */
+function slotSection(mode: SlotFixture["mode"]) {
+  return slotFixtures
+    .filter((fixture) => fixture.mode === mode)
+    .map((fixture) => (
+      <State key={fixture.id} name={fixture.name}>
+        <SlotStage fixture={fixture} />
+      </State>
+    ));
 }
 
 const sections: Record<
@@ -310,6 +323,14 @@ const sections: Record<
         </Frame>
       </>
     ),
+  },
+  "slots-laptop": {
+    title: "Slots on a laptop (from 1280px)",
+    render: () => slotSection("laptop"),
+  },
+  "slots-narrow": {
+    title: "Slots on a narrow laptop (768 to 1279px)",
+    render: () => slotSection("tablet"),
   },
   "other-frames": {
     title: "Secrets and new Team",

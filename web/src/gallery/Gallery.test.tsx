@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import { Gallery } from "./Gallery";
 import { emptyStates, loadingLabel } from "./fixtures/states";
+import { slotFixtures } from "./fixtures/slots";
 import { teamChips } from "./fixtures/teams";
 import { gallerySectionIds } from "./section-ids";
 
@@ -78,6 +79,23 @@ test("the image shows its broken state, and the buttons their disabled and pendi
   expect(within(buttons).getAllByRole("button", { busy: true })).toHaveLength(
     1,
   );
+});
+
+test("every arrangement of the slots is shown, with the slots it says are open", () => {
+  openGallery(inFrame);
+
+  for (const fixture of slotFixtures) {
+    const stage = screen.getByRole("region", { name: fixture.name });
+    for (const side of ["left", "right"] as const) {
+      const shown =
+        fixture.visible.docked.includes(side) ||
+        fixture.visible.overlay === side;
+      const name = side === "left" ? "Left slot" : "Right slot";
+      expect(within(stage).queryByRole("region", { name }) !== null).toBe(
+        shown,
+      );
+    }
+  }
 });
 
 test("the hostile fixture shows nothing that runs or loads", () => {

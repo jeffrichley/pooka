@@ -3,9 +3,9 @@ import { EmptyState } from "@/components/empty-state";
 import { cn } from "@/lib/utils";
 import { inboxEmpty, type Copy } from "./copy";
 
-type HeadingLevel = 1 | 3;
+type HeadingLevel = 1 | 2 | 3;
 
-const headingTags = { 1: "h1", 3: "h3" } as const;
+const headingTags = { 1: "h1", 2: "h2", 3: "h3" } as const;
 
 /** A screen that has nothing on it yet: its title, and its empty state. */
 export function ScreenFrame({
