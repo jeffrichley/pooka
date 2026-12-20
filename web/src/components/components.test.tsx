@@ -10,7 +10,7 @@ import { workspaceAddress } from "@/gallery/fixtures/screens";
 import { teamChips } from "@/gallery/fixtures/teams";
 import { EmptyState, ErrorState, LoadingState } from "./empty-state";
 import { SignedOutScreen, UnreachableScreen } from "./signed-out";
-import { TeamChip } from "./team-chip";
+import { asTeamHue, TeamChip } from "./team-chip";
 
 test.each(teamChips)("the Team chip for hue $hue shows its name", (team) => {
   render(<TeamChip hue={team.hue} name={team.name} />);
@@ -90,4 +90,14 @@ test("a screen can take a lower heading level to sit inside a page", () => {
   expect(
     screen.getByRole("heading", { level: 3, name: /signed out/i }),
   ).toBeVisible();
+});
+
+test.each([
+  [1, 1],
+  [6, 6],
+  [7, 1],
+  [8, 2],
+  [0, 6],
+])("a hue of %i is drawn as hue %i", (given, drawn) => {
+  expect(asTeamHue(given)).toBe(drawn);
 });

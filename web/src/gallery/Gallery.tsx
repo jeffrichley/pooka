@@ -19,6 +19,20 @@ import {
   unknownBlock,
   type BlockFixture,
 } from "./fixtures/blocks";
+import {
+  teamViewLabels,
+  teamSections,
+  workspaceSections,
+  newTeamEmpty,
+  secretsEmpty,
+  teamViews,
+} from "@/shell/copy";
+import { InboxFrame, ScreenFrame } from "@/shell/frames";
+import { SettingsFrame } from "@/shell/SettingsFrame";
+import { TeamTabs } from "@/shell/TeamTabs";
+import { TeamsNav } from "@/shell/TeamsNav";
+import { TeamViewFrame } from "@/shell/screens";
+import { research, shellTeams } from "./fixtures/shell";
 import { emptyStates, loadError, loadingLabel } from "./fixtures/states";
 import { workspaceAddress } from "./fixtures/screens";
 import { teamChips } from "./fixtures/teams";
@@ -51,6 +65,15 @@ function blockStates(fixtures: readonly BlockFixture[]) {
       </div>
     </State>
   ));
+}
+
+/** A state of a whole screen: the screen sits in the card with a little room. */
+function Frame({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <State name={name}>
+      <div className="p-4">{children}</div>
+    </State>
+  );
 }
 
 const sections: Record<
@@ -146,6 +169,96 @@ const sections: Record<
             className="min-h-96"
           />
         </State>
+      </>
+    ),
+  },
+  "teams-nav": {
+    title: "Teams list",
+    render: () => (
+      <>
+        <Frame name="Teams, one per hue">
+          <TeamsNav
+            teams={{ status: "ready", teams: [...shellTeams] }}
+            onRetry={noop}
+          />
+        </Frame>
+        <Frame name="No Teams">
+          <TeamsNav teams={{ status: "ready", teams: [] }} onRetry={noop} />
+        </Frame>
+        <Frame name="Loading">
+          <TeamsNav teams={{ status: "loading" }} onRetry={noop} />
+        </Frame>
+        <Frame name="Error">
+          <TeamsNav teams={{ status: "error" }} onRetry={noop} />
+        </Frame>
+      </>
+    ),
+  },
+  inbox: {
+    title: "Inbox",
+    render: () => (
+      <>
+        <Frame name="Waiting">
+          <InboxFrame headingLevel={3} />
+        </Frame>
+        <Frame name="All">
+          <InboxFrame headingLevel={3} initialFilter="all" />
+        </Frame>
+      </>
+    ),
+  },
+  "team-views": {
+    title: "A Team's views",
+    render: () => (
+      <>
+        <State name="Tab bar">
+          <TeamTabs team={research.name} />
+        </State>
+        {teamViews
+          .filter((view) => view !== "settings")
+          .map((view) => (
+            <State key={view} name={`${teamViewLabels[view]}, empty`}>
+              <TeamViewFrame view={view} />
+            </State>
+          ))}
+      </>
+    ),
+  },
+  "settings-frames": {
+    title: "Settings",
+    render: () => (
+      <>
+        <Frame name="Workspace settings, the list">
+          <SettingsFrame
+            title="Workspace settings"
+            base="/settings"
+            sections={workspaceSections}
+            selected={undefined}
+            headingLevel={3}
+          />
+        </Frame>
+        <Frame name="Team settings, a section open">
+          <SettingsFrame
+            title="Team settings"
+            base="/teams/Research/settings"
+            sections={teamSections}
+            selected="tool-packs"
+            headingLevel={3}
+          />
+        </Frame>
+      </>
+    ),
+  },
+  "other-frames": {
+    title: "Secrets and new Team",
+    render: () => (
+      <>
+        <Frame name="Secrets, empty">
+          <ScreenFrame title="Secrets" empty={secretsEmpty} headingLevel={3} />
+        </Frame>
+        <Frame name="New Team from a Template, empty">
+          <ScreenFrame title="New Team" empty={newTeamEmpty} headingLevel={3} />
+        </Frame>
       </>
     ),
   },

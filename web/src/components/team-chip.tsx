@@ -1,6 +1,11 @@
 /** A Team's hue, 1 to 6: the lowest not yet used when the Team is created. */
 export type TeamHue = 1 | 2 | 3 | 4 | 5 | 6;
 
+/** A hue as the API sends it (any whole number) made into one the chip draws, 1 to 6. */
+export function asTeamHue(hue: number): TeamHue {
+  return (((((hue - 1) % 6) + 6) % 6) + 1) as TeamHue;
+}
+
 // Tailwind reads class names as written, so each hue spells its classes out in full.
 const hueClasses: Record<TeamHue, { chip: string; square: string }> = {
   1: { chip: "bg-team-1/10 text-team-1", square: "bg-team-1" },

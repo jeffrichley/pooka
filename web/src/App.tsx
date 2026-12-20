@@ -1,8 +1,18 @@
-import { Link, Outlet, Route, Routes, useOutletContext } from "react-router";
-import { useMe, type Person } from "./api/me";
+import { Outlet, Route, Routes } from "react-router";
+import { useMe } from "./api/me";
 import { SignedOutScreen, UnreachableScreen } from "./components/signed-out";
 import { Gallery } from "./gallery/Gallery";
-import { WorkspaceSettings } from "./WorkspaceSettings";
+import { AppShell } from "./shell/AppShell";
+import {
+  Inbox,
+  NewTeam,
+  Secrets,
+  TeamIndex,
+  TeamScreen,
+  TeamSettings,
+  TeamViewFrame,
+  WorkspaceSettings,
+} from "./shell/screens";
 
 function reload() {
   globalThis.location.reload();
@@ -29,22 +39,6 @@ function SignedIn() {
   }
 }
 
-function Home() {
-  const person = useOutletContext<Person>();
-  return (
-    <main className="flex flex-col gap-2 p-4 md:p-8">
-      <h1 className="text-xl font-semibold">Pooka</h1>
-      <p className="text-muted-foreground">Signed in as {person.subject}</p>
-      <Link
-        to="/settings"
-        className="inline-flex min-h-11 items-center underline"
-      >
-        Workspace settings
-      </Link>
-    </main>
-  );
-}
-
 function NotFound() {
   return (
     <main className="flex flex-col gap-2 p-4 md:p-8">
@@ -59,8 +53,24 @@ export function App() {
   return (
     <Routes>
       <Route element={<SignedIn />}>
-        <Route path="/" element={<Home />} />
-        <Route path="/settings" element={<WorkspaceSettings />} />
+        <Route element={<AppShell />}>
+          <Route path="/" element={<Inbox />} />
+          <Route path="/teams/:team" element={<TeamScreen />}>
+            <Route index element={<TeamIndex />} />
+            <Route path="page" element={<TeamViewFrame view="page" />} />
+            <Route path="chat" element={<TeamViewFrame view="chat" />} />
+            <Route path="lists" element={<TeamViewFrame view="lists" />} />
+            <Route path="runs" element={<TeamViewFrame view="runs" />} />
+            <Route
+              path="changelog"
+              element={<TeamViewFrame view="changelog" />}
+            />
+            <Route path="settings/:section?" element={<TeamSettings />} />
+          </Route>
+          <Route path="/new-team" element={<NewTeam />} />
+          <Route path="/secrets" element={<Secrets />} />
+          <Route path="/settings/:section?" element={<WorkspaceSettings />} />
+        </Route>
         <Route path="/gallery" element={<Gallery />} />
       </Route>
       <Route path="*" element={<NotFound />} />
