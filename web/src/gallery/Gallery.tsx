@@ -54,6 +54,13 @@ import { emptyStates, loadError, loadingLabel } from "./fixtures/states";
 import { workspaceAddress } from "./fixtures/screens";
 import { teamChips } from "./fixtures/teams";
 import {
+  decisionFixtures,
+  galleryClock,
+  noticeFixtures,
+} from "./fixtures/decisions";
+import { DecisionCard } from "@/cards/decision-card";
+import { NoticeCard } from "@/cards/notice-card";
+import {
   gallerySectionIds,
   galleryWidths,
   type GallerySectionId,
@@ -431,6 +438,36 @@ const sections: Record<
         </State>
       </>
     ),
+  },
+  "decision-card": {
+    title: "Decision card",
+    render: () =>
+      decisionFixtures.map((fixture) => (
+        <div key={fixture.name} className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium text-muted-foreground">
+            {fixture.name}
+          </h3>
+          <DecisionCard
+            decision={fixture.decision}
+            state={fixture.state}
+            clock={galleryClock}
+            chosen={fixture.chosen}
+            onChoose={noop}
+          />
+        </div>
+      )),
+  },
+  "notice-card": {
+    title: "Notice card",
+    render: () =>
+      noticeFixtures.map((fixture) => (
+        <div key={fixture.name} className="flex flex-col gap-2">
+          <h3 className="text-sm font-medium text-muted-foreground">
+            {fixture.name}
+          </h3>
+          <NoticeCard notice={fixture.notice} read={fixture.read} />
+        </div>
+      )),
   },
 };
 
