@@ -75,10 +75,16 @@ class PersonRow(Base):
 
 
 class TeamRow(Base):
-    """A Team. Its shape lives in `team_version`; `directory` is relative to the home."""
+    """A Team. Its shape lives in `team_version`; `directory` is relative to the home.
+
+    `hue` is the Team's accent, 1 to 6, given out when the Team is created.
+    """
 
     __tablename__ = "team"
-    __table_args__ = (UniqueConstraint("workspace_id", "name"),)
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "name"),
+        CheckConstraint("hue BETWEEN 1 AND 6", name="hue_known"),
+    )
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     workspace_id: Mapped[str] = mapped_column(
@@ -86,6 +92,7 @@ class TeamRow(Base):
     )
     name: Mapped[str] = mapped_column(String, nullable=False)
     directory: Mapped[str] = mapped_column(String, nullable=False)
+    hue: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
 class TeamVersionRow(Base):

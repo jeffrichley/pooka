@@ -239,6 +239,7 @@ async def test_api_teams_lists_only_the_bound_workspaces_teams(
     assert response.status_code == 200
     (listed,) = response.json()
     assert listed["name"] == "hello"
+    assert listed["hue"] == 1
     assert listed["lead"] == "lead"
     assert listed["agents"] == ["lead", "scribe"]
 

@@ -1,9 +1,13 @@
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
+from alembic import command
+from alembic.config import Config as AlembicConfig
 
-from helpers import stamp_database
+import pooka
+from helpers import read_rows, stamp_database
 from pooka.db.migrate import (
     DatabaseNewerError,
     current_revision,
@@ -11,6 +15,8 @@ from pooka.db.migrate import (
     require_not_newer,
     upgrade,
 )
+
+MIGRATIONS_DIR = Path(pooka.__file__).parent / "migrations"
 
 
 def test_upgrading_an_empty_database_reaches_head(tmp_path: Path) -> None:
@@ -70,3 +76,24 @@ def test_every_workspace_table_has_a_primary_key_that_includes_workspace_id(
 
     assert tables
     assert keyless == []
+
+
+def test_teams_that_existed_before_hues_get_theirs_in_name_order(
+    tmp_path: Path,
+) -> None:
+    db_file = tmp_path / "pooka.db"
+    config = AlembicConfig()
+    config.set_main_option("script_location", str(MIGRATIONS_DIR))
+    config.set_main_option("sqlalchemy.url", f"sqlite:///{db_file}")
+    command.upgrade(config, "0081_run_interrupted")
+    with closing(sqlite3.connect(db_file)) as connection, connection:
+        connection.execute("INSERT INTO workspace VALUES ('w', 'plan', 'UTC')")
+        connection.executemany(
+            "INSERT INTO team VALUES (?, 'w', ?, ?)",
+            [(f"id-{n}", name, f"teams/{name}") for n, name in enumerate("bacdefgh")],
+        )
+
+    upgrade(db_file)
+
+    rows = read_rows(db_file, "SELECT name, hue FROM team ORDER BY name")
+    assert rows == list(zip("abcdefgh", [1, 2, 3, 4, 5, 6, 1, 2], strict=True))

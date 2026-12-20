@@ -28,6 +28,10 @@ _Avoid_: Account, login name
 A small group of **Agents** you own, set up to do one kind of recurring work.
 _Avoid_: Factory, swarm, crew
 
+**Hue**:
+The accent colour a **Team** wears in the web app, one of six, given when the **Team** is created: the lowest not yet used in the **Workspace**, starting again at the first after the sixth.
+_Avoid_: Team colour, theme
+
 **Shape**:
 The document that says what a **Team** is (its name, its **Agents** with their instructions, model, limits and **Schedules**), kept version by version and written as YAML to import or export it; only a **Change** adds a version after the first.
 _Avoid_: Config, manifest, spec
@@ -42,7 +46,8 @@ _Avoid_: Bot, worker, assistant
 
 **Message**:
 Something the **Person**, a **Lead** or an **Agent** says to another of them, which wakes the one it's sent to; who may message whom is granted like any tool, and a **Lead** is told of every **Message** to its **Agents**. A **Message** never carries work: work moves only as **Items** on a **Queue**.
-_Avoid_: Mail, inbox, DM, chat
+_Avoid_: Mail, DM
+"Inbox" and "Chat" name screens in the web app (the inbox of **Decisions** waiting on the **Person**, a **Team**'s Chat view), never the thing itself, which is a **Message**.
 
 **Schedule**:
 When an **Agent** wakes or a **Chore** runs, on a clock, recurring or once.

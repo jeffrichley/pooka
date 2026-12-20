@@ -24,9 +24,12 @@ function openApp(path = "/") {
 }
 
 test("the app shows the signed-in Person", async () => {
-  server.use(http.get("*/api/me", () => HttpResponse.json(person)));
+  server.use(
+    http.get("*/api/me", () => HttpResponse.json(person)),
+    http.get("*/api/teams", () => HttpResponse.json([])),
+  );
 
-  openApp();
+  openApp("/settings/general");
 
   expect(await screen.findByText(/jeff@example\.test/)).toBeVisible();
 });
@@ -62,27 +65,16 @@ test("the gallery is behind sign-in", async () => {
 });
 
 test("Workspace settings links to the gallery, which a signed-in Person opens", async () => {
-  server.use(http.get("*/api/me", () => HttpResponse.json(person)));
+  server.use(
+    http.get("*/api/me", () => HttpResponse.json(person)),
+    http.get("*/api/teams", () => HttpResponse.json([])),
+  );
   const user = userEvent.setup();
 
   openApp("/settings");
-  await user.click(await screen.findByRole("link", { name: "Gallery" }));
+  await user.click(await screen.findByRole("link", { name: /^Gallery/ }));
 
   expect(await screen.findByRole("heading", { name: "Gallery" })).toBeVisible();
-});
-
-test("the home screen links to Workspace settings", async () => {
-  server.use(http.get("*/api/me", () => HttpResponse.json(person)));
-  const user = userEvent.setup();
-
-  openApp();
-  await user.click(
-    await screen.findByRole("link", { name: "Workspace settings" }),
-  );
-
-  expect(
-    await screen.findByRole("heading", { name: "Workspace settings" }),
-  ).toBeVisible();
 });
 
 test("a server error shows that Pooka can't be reached, not signed out", async () => {

@@ -11,6 +11,11 @@ export const gallerySectionIds = [
   "link-block",
   "unknown-block",
   "hostile-block",
+  "teams-nav",
+  "inbox",
+  "team-views",
+  "settings-frames",
+  "other-frames",
 ] as const;
 
 export type GallerySectionId = (typeof gallerySectionIds)[number];

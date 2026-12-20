@@ -33,10 +33,10 @@ test("every fixture appears in the gallery", () => {
   openGallery(inFrame);
 
   for (const fixture of emptyStates) {
-    expect(screen.getByText(fixture.title)).toBeVisible();
+    expect(screen.getAllByText(fixture.title)[0]).toBeVisible();
   }
   for (const team of teamChips) {
-    expect(screen.getByText(team.name)).toBeVisible();
+    expect(screen.getAllByText(team.name)[0]).toBeVisible();
   }
   expect(screen.getByRole("status", { name: loadingLabel })).toBeVisible();
   expect(
