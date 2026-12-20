@@ -2,6 +2,7 @@ import { Outlet, Route, Routes } from "react-router";
 import { useMe } from "./api/me";
 import { SignedOutScreen, UnreachableScreen } from "./components/signed-out";
 import { Gallery } from "./gallery/Gallery";
+import { TeamRun, TeamRuns } from "./runs/screens";
 import { AppShell } from "./shell/AppShell";
 import {
   Inbox,
@@ -60,7 +61,8 @@ export function App() {
             <Route path="page" element={<TeamViewFrame view="page" />} />
             <Route path="chat" element={<TeamViewFrame view="chat" />} />
             <Route path="lists" element={<TeamViewFrame view="lists" />} />
-            <Route path="runs" element={<TeamViewFrame view="runs" />} />
+            <Route path="runs" element={<TeamRuns />} />
+            <Route path="runs/:run" element={<TeamRun />} />
             <Route
               path="changelog"
               element={<TeamViewFrame view="changelog" />}

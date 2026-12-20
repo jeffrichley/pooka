@@ -7,7 +7,11 @@ from pooka.core.workspace import require_workspace
 from pooka.db.engine import Database
 from pooka.home import Home
 from pooka.install_teams import install_workspace_id, require_served
-from pooka.transcript_view import render_transcript
+from pooka.transcript_view import (
+    TranscriptEvent,
+    render_transcript,
+    transcript_events,
+)
 
 
 async def list_install_runs(
@@ -83,6 +87,16 @@ async def install_timezone(home: Home) -> ZoneInfo:
         await db.close()
 
 
+def _transcript_lines(home: Home, run: Run) -> list[str]:
+    """The raw event lines of a Run's transcript: none when it is not on disk."""
+    if run.transcript is None:
+        return []
+    path = (home.root / run.transcript).resolve()
+    if not path.is_relative_to(home.runs.resolve()) or not path.is_file():
+        return []
+    return path.read_text(errors="replace").splitlines()
+
+
 def read_transcript(home: Home, run: Run) -> list[str]:
     """Read a recorded Run's transcript, readably.
 
@@ -94,9 +108,18 @@ def read_transcript(home: Home, run: Run) -> list[str]:
         The transcript's lines, as `render_transcript` shows them. Empty when the Run
         has no transcript on disk.
     """
-    if run.transcript is None:
-        return []
-    path = (home.root / run.transcript).resolve()
-    if not path.is_relative_to(home.runs.resolve()) or not path.is_file():
-        return []
-    return render_transcript(path.read_text(errors="replace").splitlines())
+    return render_transcript(_transcript_lines(home, run))
+
+
+def read_transcript_events(home: Home, run: Run) -> list[TranscriptEvent]:
+    """Read a recorded Run's transcript as structured events, for the web API.
+
+    Args:
+        home: The install's home.
+        run: The Run, as recorded.
+
+    Returns:
+        The transcript's events, briefed as `read_transcript` briefs them. Empty when
+        the Run has no transcript on disk.
+    """
+    return transcript_events(_transcript_lines(home, run))

@@ -38,7 +38,18 @@ import { SettingsFrame } from "@/shell/SettingsFrame";
 import { TeamTabs } from "@/shell/TeamTabs";
 import { TeamsNav } from "@/shell/TeamsNav";
 import { TeamViewFrame } from "@/shell/screens";
+import { RunList } from "@/runs/RunsView";
+import { RunHeader, TranscriptStates } from "@/runs/RunTranscript";
+import { ToolCall } from "@/runs/tool-call";
 import { research, shellTeams } from "./fixtures/shell";
+import {
+  everyRun,
+  longCall,
+  runningEvents,
+  runningRun,
+  runsByOutcome,
+  transcriptEvents,
+} from "./fixtures/runs";
 import { emptyStates, loadError, loadingLabel } from "./fixtures/states";
 import { workspaceAddress } from "./fixtures/screens";
 import { teamChips } from "./fixtures/teams";
@@ -310,6 +321,114 @@ const sections: Record<
         <Frame name="New Team from a Template, empty">
           <ScreenFrame title="New Team" empty={newTeamEmpty} headingLevel={3} />
         </Frame>
+      </>
+    ),
+  },
+  "run-row": {
+    title: "Run row",
+    render: () => (
+      <>
+        {everyRun.map((run) => (
+          <State
+            key={run.id}
+            name={run.outcome === null ? "Running" : `Run, ${run.outcome}`}
+          >
+            <RunList
+              runs={{ status: "ready", data: [run] }}
+              hue={research.hue}
+              onRetry={noop}
+            />
+          </State>
+        ))}
+        <State name="Runs, a Team's list">
+          <RunList
+            runs={{ status: "ready", data: [...everyRun] }}
+            hue={research.hue}
+            onRetry={noop}
+          />
+        </State>
+        <State name="Runs, empty">
+          <RunList
+            runs={{ status: "ready", data: [] }}
+            hue={research.hue}
+            onRetry={noop}
+          />
+        </State>
+        <State name="Runs, loading">
+          <RunList
+            runs={{ status: "loading" }}
+            hue={research.hue}
+            onRetry={noop}
+          />
+        </State>
+        <State name="Runs, error">
+          <RunList
+            runs={{ status: "error" }}
+            hue={research.hue}
+            onRetry={noop}
+          />
+        </State>
+      </>
+    ),
+  },
+  transcript: {
+    title: "Run transcript",
+    render: () => (
+      <>
+        <State name="Header, succeeded">
+          <RunHeader run={runsByOutcome.succeeded} hue={research.hue} />
+        </State>
+        <State name="Header, capped, with its error">
+          <RunHeader run={runsByOutcome.capped} hue={research.hue} />
+        </State>
+        <State name="Header, running">
+          <RunHeader run={runningRun} hue={research.hue} />
+        </State>
+        <State name="Messages and tool calls">
+          <TranscriptStates
+            transcript={{ status: "ready", data: [...transcriptEvents] }}
+            agent={runsByOutcome.succeeded.agent}
+            running={false}
+            onRetry={noop}
+          />
+        </State>
+        <State name="Tool call, running">
+          <TranscriptStates
+            transcript={{ status: "ready", data: [...runningEvents] }}
+            agent={runningRun.agent}
+            running
+            onRetry={noop}
+          />
+        </State>
+        <State name="Tool call, open, with overflow">
+          <div className="p-4">
+            <ToolCall event={longCall} running={false} open />
+          </div>
+        </State>
+        <State name="Transcript, empty">
+          <TranscriptStates
+            transcript={{ status: "ready", data: [] }}
+            agent="reader"
+            running={false}
+            onRetry={noop}
+          />
+        </State>
+        <State name="Transcript, loading">
+          <TranscriptStates
+            transcript={{ status: "loading" }}
+            agent="reader"
+            running={false}
+            onRetry={noop}
+          />
+        </State>
+        <State name="Transcript, error">
+          <TranscriptStates
+            transcript={{ status: "error" }}
+            agent="reader"
+            running={false}
+            onRetry={noop}
+          />
+        </State>
       </>
     ),
   },

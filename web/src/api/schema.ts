@@ -64,6 +64,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/runs/{run}/transcript": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Run Transcript
+         * @description Show one Run's transcript as `pooka runs show` briefs it, as events.
+         */
+        get: operations["run_transcript_api_runs__run__transcript_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/teams": {
         parameters: {
             query?: never;
@@ -372,6 +392,32 @@ export interface components {
             /** Version */
             version: number;
         };
+        /**
+         * TranscriptEvent
+         * @description One thing that happened in a Run, as the web API hands it out.
+         */
+        TranscriptEvent: {
+            /** Input */
+            input?: string | null;
+            /**
+             * Is Error
+             * @default false
+             */
+            is_error: boolean;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "message" | "tool_call" | "tool_result" | "result";
+            /** Result */
+            result?: string | null;
+            /** Role */
+            role?: string | null;
+            /** Text */
+            text?: string | null;
+            /** Tool */
+            tool?: string | null;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -452,6 +498,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Run"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_transcript_api_runs__run__transcript_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscriptEvent"][];
                 };
             };
             /** @description Validation Error */
