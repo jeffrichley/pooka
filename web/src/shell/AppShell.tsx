@@ -51,7 +51,12 @@ function TeamsDrawer({
   const panel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    // Take focus on open, and give it back to whatever had it (the menu button) on close.
+    const before = document.activeElement;
     panel.current?.focus();
+    return () => {
+      if (before instanceof HTMLElement) before.focus();
+    };
   }, []);
 
   return (

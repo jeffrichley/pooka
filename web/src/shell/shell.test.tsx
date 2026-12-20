@@ -331,3 +331,15 @@ test("the Teams button says whether the drawer is open", async () => {
 
   expect(button).toHaveAttribute("aria-expanded", "true");
 });
+
+test("closing the Teams drawer gives focus back to the menu button", async () => {
+  signIn();
+  const user = userEvent.setup();
+  openApp();
+  const button = await screen.findByRole("button", { name: "Teams" });
+  await user.click(button);
+
+  await user.keyboard("{Escape}");
+
+  expect(button).toHaveFocus();
+});

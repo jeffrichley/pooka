@@ -6,8 +6,7 @@ import {
   useParams,
 } from "react-router";
 import type { TeamSummary } from "@/api/teams";
-import { EmptyState, LoadingState } from "@/components/empty-state";
-import { ErrorState } from "@/components/empty-state";
+import { EmptyState, ErrorState, LoadingState } from "@/components/empty-state";
 import { useShell } from "./context";
 import {
   newTeamEmpty,
