@@ -19,7 +19,7 @@ const slotNames: Record<SlotName, string> = {
   right: "Right slot",
 };
 
-const selectClass =
+export const selectClass =
   "min-h-11 min-w-0 rounded-md border border-input bg-card px-2 text-base md:pointer-fine:min-h-9";
 
 /** Which view a slot holds, and a way to change it. Any view can go in any slot. */

@@ -22,7 +22,7 @@ import {
   type SlotName,
   type SlotView,
 } from "./layout";
-import { Slots } from "./Slots";
+import { selectClass, Slots } from "./Slots";
 import { useSlotPrefs } from "./slot-prefs";
 import { teamPath, TeamsNav } from "./TeamsNav";
 import { useMode } from "./use-mode";
@@ -272,7 +272,7 @@ export function AppShell() {
         onChange={(event) => {
           setLastTeam(event.target.value);
         }}
-        className="min-h-11 min-w-0 rounded-md border border-input bg-card px-2 text-base md:pointer-fine:min-h-9"
+        className={selectClass}
       >
         {all.map((team) => (
           <option key={team.id} value={team.name}>

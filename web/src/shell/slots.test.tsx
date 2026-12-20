@@ -150,7 +150,9 @@ test("any view can go in any slot", async () => {
   const right = screen.getByRole("region", { name: "Right slot" });
   expect(within(left).getByText(teamViewEmpty.runs.title)).toBeVisible();
   expect(within(right).getByRole("link", { name: "Writing" })).toBeVisible();
-  expect(within(centre).getByText("Inbox")).toBeVisible();
+  expect(
+    within(centre).getByRole("heading", { level: 1, name: "Inbox" }),
+  ).toBeVisible();
 });
 
 test("a Run transcript is a view like any other", async () => {

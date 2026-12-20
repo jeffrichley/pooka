@@ -8,7 +8,7 @@ import {
   type SlotName,
   type SlotView,
 } from "@/shell/layout";
-import { Slots } from "@/shell/Slots";
+import { selectClass, Slots } from "@/shell/Slots";
 import { teamViewIds, ViewHost } from "@/shell/ViewHost";
 import { slotTeams, type SlotFixture } from "./fixtures/slots";
 
@@ -51,7 +51,7 @@ export function SlotStage({ fixture }: { fixture: SlotFixture }) {
         onChange={(event) => {
           setTeam(slotTeams.find((found) => found.name === event.target.value));
         }}
-        className="min-h-11 min-w-0 rounded-md border border-input bg-card px-2 text-base md:pointer-fine:min-h-9"
+        className={selectClass}
       >
         {slotTeams.map((found) => (
           <option key={found.id} value={found.name}>
