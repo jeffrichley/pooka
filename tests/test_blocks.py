@@ -22,9 +22,39 @@ KEY_VALUE = {
     "items": [{"key": "Team", "value": "hello"}, {"key": "Cost", "value": "$0.04"}],
 }
 LINK = {"id": "b3", "type": "link", "label": "Docs", "url": "https://example.com/a?b=1"}
+TABLE = {
+    "id": "b4",
+    "type": "table",
+    "columns": ["Page", "Words"],
+    "rows": [["Intro", "420"], ["Method", "1310"]],
+    "caption": "Words per page",
+}
+DIFF = {
+    "id": "b5",
+    "type": "diff",
+    "path": "notes/plan.md",
+    "patch": "@@ -1,2 +1,2 @@\n keep\n-old\n+new\n",
+}
+IMAGE = {
+    "id": "b6",
+    "type": "image",
+    "src": "/api/assets/chart.png",
+    "alt": "A chart",
+    "width": 640,
+    "height": 480,
+}
+BUTTONS = {
+    "id": "b7",
+    "type": "buttons",
+    "buttons": [
+        {"label": "Approve", "action": "approve", "style": "primary"},
+        {"label": "Reject", "action": "reject", "style": "destructive"},
+    ],
+}
+ALL_KINDS = [MARKDOWN, KEY_VALUE, TABLE, DIFF, LINK, IMAGE, BUTTONS]
 
 
-@pytest.mark.parametrize("block", [MARKDOWN, KEY_VALUE, LINK], ids=lambda b: b["type"])
+@pytest.mark.parametrize("block", ALL_KINDS, ids=lambda b: b["type"])
 def test_each_kind_validates_and_round_trips(block: dict[str, Any]) -> None:
     blocks = require_blocks([block])
 
@@ -55,6 +85,66 @@ def test_empty_content_is_valid() -> None:
 def test_a_link_that_is_not_an_http_address_fails(url: str) -> None:
     with pytest.raises(BlocksInvalidError):
         require_blocks([{**LINK, "url": url}])
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "https://evil.example/pixel.png",
+        "http://evil.example/pixel.png",
+        "//evil.example/pixel.png",
+        "javascript:alert(1)",
+        "data:text/html,<script>alert(1)</script>",
+        "data:application/json,{}",
+        "file:///etc/passwd",
+        "/api/assets/../secrets",
+        "/api/assets/a?next=https://evil.example",
+        "/api/assets/",
+        "/api/other/x.png",
+        "api/assets/x.png",
+        "",
+    ],
+)
+def test_an_image_from_outside_pooka_fails(src: str) -> None:
+    with pytest.raises(BlocksInvalidError):
+        require_blocks([{**IMAGE, "src": src}])
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        "/api/assets/a/b.png",
+        "data:image/png;base64,iVBORw0KGgo=",
+        "DATA:image/svg+xml,<svg/>",
+    ],
+)
+def test_an_asset_path_or_image_data_uri_validates(src: str) -> None:
+    assert require_blocks([{**IMAGE, "src": src}])[0].type == "image"
+
+
+def test_an_image_needs_alt_text_and_sizes_are_positive() -> None:
+    no_alt = {k: v for k, v in IMAGE.items() if k != "alt"}
+    for bad in (no_alt, {**IMAGE, "width": 0}, {**IMAGE, "height": -4}):
+        with pytest.raises(BlocksInvalidError):
+            require_blocks([bad])
+    bare = {k: v for k, v in IMAGE.items() if k not in {"width", "height"}}
+    assert dump_blocks(require_blocks([bare]))[0]["width"] is None
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        {**BUTTONS, "buttons": [{"label": "x", "action": "a", "style": "danger"}]},
+        {**BUTTONS, "buttons": [{"label": "x", "action": "a"}]},
+        {**TABLE, "rows": [[1, 2]]},
+        {**TABLE, "columns": "Page"},
+        {**DIFF, "patch": None},
+    ],
+    ids=["style", "no style", "cells", "columns", "patch"],
+)
+def test_malformed_new_kinds_are_refused(block: dict[str, Any]) -> None:
+    with pytest.raises(BlocksInvalidError):
+        require_blocks([block])
 
 
 @pytest.mark.parametrize("url", ["http://example.com", "HTTPS://Example.com/x"])
@@ -108,7 +198,9 @@ async def test_the_openapi_document_has_every_block_kind_on_type(
 
     block = document["components"]["schemas"]["Block"]
     assert block["discriminator"]["propertyName"] == "type"
-    assert set(block["discriminator"]["mapping"]) == {"markdown", "key_value", "link"}
+    assert set(block["discriminator"]["mapping"]) == {
+        block["type"] for block in ALL_KINDS
+    }
     for kind in block["discriminator"]["mapping"].values():
         name = kind.rsplit("/", 1)[-1]
         assert "id" in document["components"]["schemas"][name]["required"]

@@ -108,7 +108,54 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        Block: components["schemas"]["MarkdownBlock"] | components["schemas"]["KeyValueBlock"] | components["schemas"]["LinkBlock"];
+        Block: components["schemas"]["MarkdownBlock"] | components["schemas"]["KeyValueBlock"] | components["schemas"]["TableBlock"] | components["schemas"]["DiffBlock"] | components["schemas"]["LinkBlock"] | components["schemas"]["ImageBlock"] | components["schemas"]["ButtonsBlock"];
+        /**
+         * ButtonItem
+         * @description One button: what it says, the action it reports when pressed, and how it looks.
+         */
+        ButtonItem: {
+            /** Action */
+            action: string;
+            /** Label */
+            label: string;
+            /**
+             * Style
+             * @enum {string}
+             */
+            style: "primary" | "secondary" | "destructive";
+        };
+        /**
+         * ButtonsBlock
+         * @description A row of buttons. Pressing one reports `{block_id, action}`.
+         */
+        ButtonsBlock: {
+            /** Buttons */
+            buttons: components["schemas"]["ButtonItem"][];
+            /** Id */
+            id: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "buttons";
+        };
+        /**
+         * DiffBlock
+         * @description A change to one file, as a unified diff the client draws line by line.
+         */
+        DiffBlock: {
+            /** Id */
+            id: string;
+            /** Patch */
+            patch: string;
+            /** Path */
+            path: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "diff";
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -126,6 +173,36 @@ export interface components {
             runs: components["schemas"]["RunsStatus"];
             /** Up */
             up: boolean;
+        };
+        /**
+         * ImageBlock
+         * @description A picture that can only come from Pooka itself.
+         *
+         *     `src` is a Pooka asset path or an inline `data:image/...` URI, so content from an
+         *     Agent can never make the browser fetch from anywhere else.
+         */
+        ImageBlock: {
+            /** Alt */
+            alt: string;
+            /**
+             * Height
+             * @default null
+             */
+            height: number | null;
+            /** Id */
+            id: string;
+            /** Src */
+            src: string;
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "image";
+            /**
+             * Width
+             * @default null
+             */
+            width: number | null;
         };
         /**
          * KeyValueBlock
@@ -254,6 +331,28 @@ export interface components {
             allowed: boolean;
             /** Reason */
             reason?: string | null;
+        };
+        /**
+         * TableBlock
+         * @description A grid of text cells. A wide or long table scrolls inside its card.
+         */
+        TableBlock: {
+            /**
+             * Caption
+             * @default null
+             */
+            caption: string | null;
+            /** Columns */
+            columns: string[];
+            /** Id */
+            id: string;
+            /** Rows */
+            rows: string[][];
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "table";
         };
         /**
          * TeamSummary
